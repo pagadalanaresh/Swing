@@ -1,0 +1,6 @@
+// Usage: node tools/svg-preview.js <preset-id> <outfile.svg>  — standalone SVG (light theme) for visual checking
+const BC=require("../js/charts.js");require("../js/presets.js");
+const css=`svg{--paper:#fffdf8;--paper2:#f6f1e6;--ink:#1d2433;--muted:#5d6678;--line:#ddd5c3;--c-g:#0b8a52;--c-r:#c8283f;--c-b:#1f62d6;--c-a:#b06a00;--c-v:#6b46c9;--c-x:#4d566b}
+.grid{stroke:var(--line);stroke-width:1}.axis{fill:var(--muted);font:10px sans-serif}.axis.ttl{font-weight:700;fill:var(--ink)}.t{font:700 11px sans-serif;paint-order:stroke;stroke:var(--paper);stroke-width:3.5px;stroke-linejoin:round}.cup{fill:var(--paper);stroke:var(--c-g);stroke-width:1.8}.cdn{stroke-width:1}.wk{stroke-width:1.6}.hl{stroke-width:1.8}.tl{stroke-width:2.3}.zone{fill-opacity:.13;stroke-opacity:.55;stroke-dasharray:4 3}.span{fill-opacity:.07}.ov{fill:none;stroke-width:1.9}.px{fill:none;stroke:var(--ink);stroke-width:1.8}.pane{fill:var(--paper2);stroke:var(--line)}.vbar{fill-opacity:.55}.ddfill{fill-opacity:.2}.mk{stroke:var(--paper)}`;
+let s=BC.render(process.argv[2]).replace(/^<svg /,'<svg xmlns="http://www.w3.org/2000/svg" width="1020" ').replace(/(<svg[^>]*>)/,`$1<style>${css}</style><rect width="100%" height="100%" fill="#fffdf8"/>`);
+require("fs").writeFileSync(process.argv[3],s);

@@ -1,0 +1,10 @@
+const fs=require("fs"),vm=require("vm"),path=require("path");const root=path.resolve(__dirname,"..");
+const sb={console};sb.window=sb;vm.createContext(sb);sb.BOOK={days:{},checkpoints:{},chapters:[],screeners:[],takeskip:[]};
+["js/charts.js","js/presets.js","js/render.js"].forEach(f=>vm.runInContext(fs.readFileSync(path.join(root,f),"utf8"),sb));
+fs.readdirSync(path.join(root,"js/data")).forEach(f=>vm.runInContext(fs.readFileSync(path.join(root,"js/data",f),"utf8"),sb,{filename:f}));
+const B=sb.BOOK,cnt={};
+const walk=o=>{if(!o||typeof o!=="object")return;if(typeof o.chart==="string")cnt[o.chart]=(cnt[o.chart]||0)+1;Object.values(o).forEach(walk)};
+walk(B);const all=Object.keys(sb.BookCharts.PRESETS);
+console.log("presets used:",Object.keys(cnt).length,"/",all.length);
+console.log("most used:",Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,12).map(e=>e.join("=")).join(", "));
+console.log("unused:",all.filter(x=>!cnt[x]).join(", "));

@@ -1,0 +1,343 @@
+/* Swing Book reader: two-page flipbook, bite-sized spreads, XP, bookmarks, search, tools. */
+(function () {
+  "use strict";
+  var BC = window.BookCharts, R = window.BookRender, B = window.BOOK, esc = BC.esc, md = R.md;
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduce) document.body.classList.add("reduce");
+
+  /* ---------------- state (localStorage with in-memory fallback) ---------------- */
+  var KEY = "swingbook.v2", S = { done: {}, bm: {}, quiz: {}, notes: {}, tos: {}, lab: {}, journal: [], theme: "light", last: "", seen: {}, xp: 0, streak: { last: "", n: 0 }, qp: {}, xpd: {} };
+  try { var raw = localStorage.getItem(KEY) || localStorage.getItem("swingbook.v1"); if (raw) S = Object.assign(S, JSON.parse(raw)); } catch (e) { /* storage blocked: stay in memory */ }
+  var saveT;
+  function save() { clearTimeout(saveT); saveT = setTimeout(function () { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }, 120); }
+
+  /* ---------------- book structure ---------------- */
+  var PARTS = [
+    ["Part 1 · Getting Started", 1, 4], ["Part 2 · Reading Charts", 5, 15], ["Part 3 · Price Action", 16, 30], ["Part 4 · Indicators", 31, 45],
+    ["Part 5 · Swing Trading Setups", 46, 60], ["Part 6 · Risk Management", 61, 68], ["Part 7 · Trade Management", 69, 72], ["Part 8 · Trading Psychology", 73, 75],
+    ["Part 9 · Building My Trading System", 76, 78], ["Part 10 · Backtesting", 79, 84], ["Part 11 · Paper Trading", 85, 89], ["Part 12 · Final Trading Framework", 90, 90]
+  ];
+  function partOfDay(n) { for (var i = 0; i < PARTS.length; i++) if (n >= PARTS[i][1] && n <= PARTS[i][2]) return PARTS[i][0]; return ""; }
+  var TOOLS = [
+    { id: "screeners", title: "Screener Library", part: "Bonus: Strategy Playbook", order: 150 },
+    { id: "builder", title: "Screener Builder", part: "Bonus: Strategy Playbook", order: 152 },
+    { id: "tos", title: "Take-or-Skip Lab (30+)", part: "Practice Labs", order: 270 },
+    { id: "journal", title: "Backtest Journal & Dashboard", part: "Practice Labs", order: 280 }
+  ];
+  var SEQ = [], BYKEY = {};
+  function buildSeq() {
+    SEQ = []; BYKEY = {};
+    function add(it) { it.idx = SEQ.length; SEQ.push(it); BYKEY[it.key] = it; }
+    for (var d = 1; d <= 90; d++) {
+      add({ key: "day-" + d, type: "day", id: d, title: "Day " + d + " — " + (B.days[d] ? B.days[d].title : "(missing)"), short: "Day " + d + " · " + (B.days[d] ? B.days[d].title : ""), part: partOfDay(d), hash: "#/day/" + d });
+      if (d >= 14 && d % 7 === 0 && B.checkpoints[d / 7]) add({ key: "cp-" + d / 7, type: "cp", id: d / 7, title: B.checkpoints[d / 7].title, short: B.checkpoints[d / 7].title, part: partOfDay(d), hash: "#/cp/" + d / 7 });
+    }
+    var extra = [];
+    B.chapters.forEach(function (c) { extra.push({ key: "chap-" + c.id, type: "chap", id: c.id, title: c.title, short: c.title, part: c.part, order: c.order, hash: "#/chap/" + c.id }); });
+    TOOLS.forEach(function (t) { extra.push({ key: "tool-" + t.id, type: "tool", id: t.id, title: t.title, short: t.title, part: t.part, order: t.order, hash: "#/tool/" + t.id }); });
+    extra.sort(function (a, b) { return a.order - b.order; }).forEach(add);
+  }
+  var cache = { key: "", sp: null };
+  function spreadsOf(it) {
+    if (cache.key === it.key) return cache.sp;
+    var sp;
+    if (it.type === "day") { var d = B.days[it.id]; sp = d ? R.daySpreads(d, it.id, it.part) : [{ t: "Missing", l: "<h1>Lesson not found</h1>", r: "" }]; }
+    else if (it.type === "cp") sp = R.cpSpreads(B.checkpoints[it.id]);
+    else if (it.type === "chap") sp = R.chapSpreads(B.chapters.filter(function (c) { return c.id === it.id; })[0]);
+    else sp = [{ t: it.title, wide: toolHTML(it.id) }];
+    cache = { key: it.key, sp: sp }; return sp;
+  }
+
+  /* ---------------- helpers ---------------- */
+  function fmtN(n, d) { var p = Math.pow(10, d == null ? 2 : d); return (Math.round(n * p) / p).toString(); }
+  function pct() { var c = 0; for (var d = 1; d <= 90; d++) if (S.done["day-" + d]) c++; return c; }
+  function single() { return window.innerWidth < 900; }
+  function hs(s) { var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; }
+  function confetti() {
+    if (reduce) return;
+    var cols = ["#2fd68a", "#5aa8ff", "#ffbf47", "#ff6a7e", "#a98bff"];
+    for (var i = 0; i < 50; i++) { var e = document.createElement("i"); e.className = "confetti"; e.style.left = Math.random() * 100 + "vw"; e.style.background = cols[i % 5]; e.style.animationDelay = Math.random() * .6 + "s"; e.style.transform = "rotate(" + Math.random() * 360 + "deg)"; document.body.appendChild(e); setTimeout(function (x) { x.remove(); }, 3200, e); }
+  }
+  function today() { return new Date().toISOString().slice(0, 10); }
+  function touchStreak() {
+    var t = today(); if (S.streak.last === t) return;
+    var y = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+    S.streak.n = S.streak.last === y ? S.streak.n + 1 : 1; S.streak.last = t; save();
+  }
+  function level() { return Math.floor(S.xp / 150) + 1; }
+  function chips() { var x = $("#xpChip"), s = $("#streakChip"); if (x) x.textContent = "⭐ " + S.xp + " XP · Lv " + level(); if (s) s.textContent = "🔥 " + S.streak.n + (S.streak.n === 1 ? " day" : " days"); }
+  function addXP(n, id, x, y) {
+    if (id) { if (S.xpd[id]) return; S.xpd[id] = 1; }
+    S.xp += n; save(); chips();
+    var c = $("#xpChip"); if (c) { c.classList.remove("bump"); void c.offsetWidth; c.classList.add("bump"); }
+    if (reduce || x == null) return;
+    var p = document.createElement("div"); p.className = "xp-pop"; p.textContent = "+" + n + " XP"; p.style.left = x + "px"; p.style.top = y + "px"; document.body.appendChild(p); setTimeout(function () { p.remove(); }, 1300);
+  }
+
+  /* ---------------- routing ---------------- */
+  var cur = { kind: "cover", it: null, page: 0, pos: -1 };
+  function parse() {
+    var h = (location.hash || "").replace(/^#\/?/, ""), p = h.split("/");
+    if (!h) return { kind: "cover" };
+    if (p[0] === "u") return { kind: "util", name: p[1] || "dash", q: decodeURIComponent(p.slice(2).join("/") || "") };
+    var key = p[0] === "day" ? "day-" + p[1] : p[0] === "cp" ? "cp-" + p[1] : p[0] === "chap" ? "chap-" + p[1] : p[0] === "tool" ? "tool-" + p[1] : "";
+    var it = BYKEY[key]; if (!it) return { kind: "cover" };
+    return { kind: "item", it: it, page: Math.max(0, (parseInt(p[2], 10) || 1) - 1) };
+  }
+  function hashFor(it, page) { return it.hash + (page > 0 ? "/" + (page + 1) : ""); }
+  function pgHTML(side, inner, meta, num) {
+    var head = side === "L" ? "<span>Swing Trading · From Zero to Confident</span>" : "<span>" + esc(meta.short || "") + "</span>";
+    return '<div class="pg ' + side + '" data-key="' + esc(meta.key) + '"><div class="rh">' + head + '</div><div class="pbody">' + inner + '</div><div class="pn">' + num + "</div>" +
+      (side === "R" && meta.bm ? '<button class="ribbon" data-slot="bm" data-act="bm" aria-label="Bookmark this lesson" title="Bookmark this lesson">★</button>' : "") + "</div>";
+  }
+  function spreadEl(sp, meta, i) {
+    var el = document.createElement("div"); el.className = "spread" + (sp.wide != null ? " wide" : ""); el.dataset.tone = sp.tone || "";
+    if (sp.wide != null) el.innerHTML = '<div class="pg W" data-key="' + esc(meta.key) + '"><div class="pbody"><div class="wrapw">' + sp.wide + "</div></div></div>";
+    else el.innerHTML = pgHTML("L", sp.l, meta, 2 * i + 1) + pgHTML("R", sp.r || "", meta, 2 * i + 2);
+    return el;
+  }
+  function route() {
+    var r = parse(), dir = "fade", book = $("#book");
+    book.classList.toggle("single", single());
+    if (r.kind === "item") {
+      var sp = spreadsOf(r.it); if (r.page >= sp.length) r.page = sp.length - 1;
+      var pos = r.it.idx * 1000 + r.page;
+      dir = cur.kind === "item" ? (pos > cur.pos ? "next" : pos < cur.pos ? "prev" : "fade") : "fade";
+      cur = { kind: "item", it: r.it, page: r.page, pos: pos, spreads: sp };
+      S.last = hashFor(r.it, r.page); (S.seen[r.it.key] = S.seen[r.it.key] || []); if (S.seen[r.it.key].indexOf(r.page) < 0) S.seen[r.it.key].push(r.page); save(); touchStreak();
+      present(spreadEl(sp[r.page], { key: r.it.key, short: r.it.short, bm: r.it.type !== "tool" }, r.page), dir);
+    } else if (r.kind === "util") {
+      cur = { kind: "util", it: null, page: 0, pos: -1, name: r.name };
+      present(spreadEl({ wide: utilHTML(r.name, r.q) }, { key: "u-" + r.name, short: "", bm: false }, 0), "fade");
+    } else { cur = { kind: "cover", it: null, page: 0, pos: -1 }; showCover(); }
+    updateChrome();
+  }
+  function present(nel, dir) {
+    var book = $("#book"), spreads = $$(".spread", book), old = spreads[0];
+    spreads.slice(1).forEach(function (x) { x.remove(); });
+    $$(".flipper,.coverwrap", book).forEach(function (x) { x.remove(); });
+    if (old && !reduce && !single() && (dir === "next" || dir === "prev") && !old.classList.contains("wide") && !nel.classList.contains("wide")) { flip(old, nel, dir); return; }
+    if (old && !reduce && single() && dir === "next" && !nel.classList.contains("wide")) {
+      book.insertBefore(nel, old); old.classList.add("single-out"); setTimeout(function () { old.remove(); }, 580); postRender(nel); return;
+    }
+    if (old) old.remove();
+    nel.classList.add("sheetfx"); book.appendChild(nel); postRender(nel);
+  }
+  function flip(old, nel, dir) {
+    var book = $("#book"), oL = $(".pg.L", old), oR = $(".pg.R", old), nL = $(".pg.L", nel), nR = $(".pg.R", nel);
+    var fl = document.createElement("div"), fr = document.createElement("div"), bk = document.createElement("div");
+    fl.className = "flipper go-" + dir; fr.className = "face front"; bk.className = "face back";
+    var finished = false, done;
+    if (dir === "next") {
+      fr.appendChild(oR.cloneNode(true)); bk.appendChild(nL.cloneNode(true));
+      old.replaceChild(nR, oR); postRender(nR);
+      done = function () { if (finished) return; finished = true; old.replaceChild(nL, oL); old.dataset.tone = nel.dataset.tone; fl.remove(); postRender(nL); };
+    } else {
+      fr.appendChild(oL.cloneNode(true)); bk.appendChild(nR.cloneNode(true));
+      old.replaceChild(nL, oL); old.dataset.tone = nel.dataset.tone; postRender(nL);
+      done = function () { if (finished) return; finished = true; old.replaceChild(nR, oR); fl.remove(); postRender(nR); };
+    }
+    fl.appendChild(fr); fl.appendChild(bk); book.appendChild(fl);
+    fl.addEventListener("animationend", done); setTimeout(done, 1300);
+  }
+  function go(h) { if (location.hash === h) route(); else location.hash = h; }
+  function step(delta) {
+    if (cur.kind === "util" && delta < 0) { history.back(); return; }
+    if (cur.kind !== "item") { go(S.last || "#/day/1"); return; }
+    var p = cur.page + delta;
+    if (p >= 0 && p < cur.spreads.length) { go(hashFor(cur.it, p)); return; }
+    var ni = cur.it.idx + delta; if (ni < 0 || ni >= SEQ.length) return;
+    var it = SEQ[ni]; go(delta > 0 ? it.hash : hashFor(it, spreadsOf(it).length - 1));
+  }
+
+  /* ---------------- hardcover ---------------- */
+  function coverHTML() {
+    var started = !!S.last;
+    return '<div class="hardcover" id="hardcover"><div class="front"><small>An interactive 90-day book</small><h1>Swing Trading<em>From Zero to Confident</em></h1>' + R.ART.replace('class="art"', 'class="art emb"') +
+      '<p>Charts, examples, failed trades and practice for the Indian equity market. 45–90 minutes a day.</p><button class="btn" data-open="1">📖 ' + (started ? "Continue reading" : "Open the book") + '</button><div class="warnbox"><b>Education only. Not financial advice.</b> All prices are hypothetical or synthetic.</div></div><div class="inside"></div></div>' +
+      '<div class="cover-meta">' + pct() + " of 90 lessons complete · ← → turns pages</div>";
+  }
+  function showCover() {
+    var book = $("#book"); $$(".spread,.flipper,.coverwrap", book).forEach(function (x) { x.remove(); });
+    var w = document.createElement("div"); w.className = "coverwrap"; w.innerHTML = coverHTML(); book.appendChild(w);
+  }
+  document.addEventListener("click", function (e) {
+    var o = e.target.closest("[data-open]"); if (!o) return;
+    var hc = $("#hardcover");
+    if (hc && !reduce) { hc.classList.add("open"); setTimeout(function () { go(S.last || "#/day/1"); }, 1000); } else go(S.last || "#/day/1");
+  });
+
+  /* ---------------- chrome: toc, controls, progress ---------------- */
+  function groups() {
+    var g = [], last = null;
+    SEQ.forEach(function (it) { if (!last || last.name !== it.part) { last = { name: it.part, items: [] }; g.push(last); } last.items.push(it); });
+    return g;
+  }
+  function buildTOC() {
+    var toc = $("#toc"), html = '<h4>📖 Contents</h4><div class="tabs" style="padding:0 6px"><a href="#/u/dash">📊 Dashboard</a><a href="#/u/bookmarks">★ Bookmarks</a><a href="#/u/glossary">📖 Glossary</a><a href="#/u/calc">🧮 Calculators</a></div>';
+    groups().forEach(function (g) {
+      var done = g.items.filter(function (i) { return S.done[i.key]; }).length, open = cur.it && g.items.indexOf(cur.it) > -1;
+      html += '<div class="part' + (open ? " open" : "") + '"><button data-act="part">' + esc(g.name) + "<small>" + done + "/" + g.items.length + "</small></button><ul>" +
+        g.items.map(function (i) {
+          var st = S.done[i.key] ? "✓" : (cur.it === i ? "▶" : i.type === "cp" ? "◆" : i.type === "day" ? "○" : "•");
+          return '<li><a href="' + i.hash + '" class="' + (cur.it === i ? "cur" : "") + '" data-key="' + i.key + '"><span class="st">' + st + "</span>" + esc(i.title) + (S.bm[i.key] ? '<span class="bm">★</span>' : "") + "</a></li>";
+        }).join("") + "</ul></div>";
+    });
+    toc.innerHTML = html;
+    var c = $(".part.open a.cur", toc); if (c) c.scrollIntoView({ block: "center" });
+  }
+  function updateChrome() {
+    buildTOC(); chips();
+    $("#pbar").style.width = (pct() / 90 * 100) + "%";
+    var ctrl = $("#ctrl"), eL = $("#edgeL"), eR = $("#edgeR");
+    if (cur.kind === "item") {
+      var n = cur.spreads.length, first = cur.it.idx === 0 && cur.page === 0, last = cur.it.idx === SEQ.length - 1 && cur.page === n - 1, seen = S.seen[cur.it.key] || [];
+      ctrl.hidden = false;
+      $("#prev").disabled = first; $("#next").disabled = last; eL.hidden = first; eR.hidden = last;
+      $("#prev").querySelector(".t").textContent = cur.page === 0 ? "Previous lesson" : "Previous page";
+      $("#next").querySelector(".t").textContent = cur.page === n - 1 ? "Next lesson" : "Next page";
+      var s = ""; for (var i = 0; i < n; i++) s += '<button class="' + (i === cur.page ? "on" : seen.indexOf(i) > -1 ? "seen" : "") + '" data-act="seg" data-p="' + i + '" aria-label="Go to page ' + (i + 1) + '" title="' + esc(cur.spreads[i].t || "") + '"></button>';
+      $("#segs").innerHTML = n > 1 ? s : "";
+      $("#pgno").textContent = "Page " + (cur.page + 1) + " / " + n;
+    } else {
+      ctrl.hidden = cur.kind === "cover"; eL.hidden = true; eR.hidden = cur.kind !== "util"; $("#segs").innerHTML = ""; $("#pgno").textContent = "";
+      $("#prev").disabled = false; $("#next").disabled = false; $("#prev").querySelector(".t").textContent = "Back"; $("#next").querySelector(".t").textContent = "Continue reading";
+      eR.hidden = true;
+    }
+    document.title = (cur.it ? cur.it.title + " · " : "") + "Swing Trading: From Zero to Confident";
+  }
+
+  /* ---------------- post-render: slots, glossary ---------------- */
+  function postRender(root) {
+    var pgs = root.classList && root.classList.contains("pg") ? [root] : $$(".pg", root);
+    pgs.forEach(fill);
+  }
+  function fill(pg) {
+    var key = pg.dataset.key;
+    $$('[data-slot="bm"]', pg).forEach(function (el) { el.classList.toggle("on", !!S.bm[key]); el.title = S.bm[key] ? "Bookmarked — click to remove" : "Bookmark this lesson"; });
+    $$('[data-slot="dprog"]', pg).forEach(function (el) { var n = pct(); el.innerHTML = '<div class="pbar2"><i style="width:0"></i></div><small class="expl">Course progress: ' + n + " of 90 lessons complete (" + Math.round(n / 90 * 100) + "%)</small>"; setTimeout(function () { var i = $("i", el); if (i) i.style.width = (n / 90 * 100) + "%"; }, 80); });
+    $$('[data-slot="complete"]', pg).forEach(function (el) { renderComplete(el, key); });
+    $$('[data-slot="notes"]', pg).forEach(function (el) { el.innerHTML = '<textarea class="note" placeholder="Write what you learned, or a question for later…" aria-label="My notes">' + esc(S.notes[key] || "") + "</textarea>"; });
+    $$(".widget[data-w]", pg).forEach(function (w) { R.calcWidget(w); });
+    $$(".score[data-qk]", pg).forEach(function (sc) { var s = S.quiz[sc.dataset.qk]; if (s) showScore(sc, s.s, s.t, true); });
+    $$(".tsx", pg).forEach(function (t) { var s = S.tos[t.dataset.key]; if (s) tsAnswer(t, s.pick, true); });
+    linkGlossary(pg);
+    var jt = $("[data-tool]", pg); if (jt) toolInit(jt.dataset.tool, jt);
+  }
+  function renderComplete(el, key) {
+    var done = !!S.done[key], it = BYKEY[key], nx = it && SEQ[it.idx + 1];
+    el.innerHTML = (done ? '<span class="stamp">✓ COMPLETED</span> ' : "") + '<button class="btn ' + (done ? "sec2" : "done") + '" data-act="complete">' + (done ? "↩ Mark as incomplete" : "✓ Mark as complete (+50 XP)") + "</button>" +
+      (nx ? '<a class="btn" href="' + nx.hash + '">Next: ' + esc(nx.short) + " →</a>" : "") + '<a class="btn sec2" href="#" data-act="idx">☰ Index</a>';
+    $('[data-act="idx"]', el).onclick = function (e) { e.preventDefault(); openTOC(true); };
+  }
+  var GL = null;
+  function linkGlossary(pg) {
+    if (!GL) GL = (B.glossary || []).slice().sort(function (a, b) { return b.t.length - a.t.length; }).map(function (g) { return { g: g, re: new RegExp("(^|[^A-Za-z0-9])(" + g.t.replace(/[.*+?^${}()|[\]\\\/]/g, "\\$&") + ")(?![A-Za-z0-9])", "i") }; });
+    var used = {}, walker = document.createTreeWalker(pg, NodeFilter.SHOW_TEXT, { acceptNode: function (n) { var p = n.parentElement; if (!p || !n.nodeValue.trim()) return NodeFilter.FILTER_REJECT; if (p.closest("button,svg,pre,code,textarea,h1,h2,h3,figcaption,.gl,.eyebrow,template,.opt,input,label,th,.lbl,.rh,.pn,.kv > div:nth-child(odd)")) return NodeFilter.FILTER_REJECT; return NodeFilter.FILTER_ACCEPT; } }), nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    nodes.forEach(function (tn) {
+      for (var i = 0; i < GL.length; i++) {
+        var e = GL[i]; if (used[e.g.t]) continue;
+        var m = e.re.exec(tn.nodeValue); if (!m) continue;
+        var start = m.index + m[1].length, word = m[2], after = tn.splitText(start); var rest = after.splitText(word.length);
+        var sp = document.createElement("span"); sp.className = "gl"; sp.tabIndex = 0; sp.dataset.d = e.g.d; sp.textContent = after.nodeValue; after.parentNode.replaceChild(sp, after);
+        used[e.g.t] = 1; tn = rest; i = -1; if (!tn.nodeValue.trim()) break;
+      }
+    });
+  }
+
+  /* ---------------- interactions (event delegation) ---------------- */
+  function showScore(el, s, t, quiet) {
+    el.hidden = false; var p = Math.round(s / t * 100);
+    el.innerHTML = '<div class="ring" style="--p:' + p + '"><span>' + s + "/" + t + "</span></div><div><b>" + (s === t ? "Perfect score! 🎉" : p >= 60 ? "Good work." : "Keep practising.") + "</b><br><small>" + (s === t ? "You got every question right the first time." : "Scores count your first answer. Re-read the explanations to improve.") + "</small></div>";
+    if (!quiet && s === t) confetti();
+  }
+  function tsAnswer(t, pick, quiet) {
+    var ans = t.dataset.ans, ok = pick === ans, res = $(".ts-res", t);
+    res.hidden = false; res.className = "ts-res " + (ok ? "ok" : "no");
+    res.innerHTML = "<b>" + (ok ? "✓ Good decision. " : "✕ Not quite. ") + "Preferred educational answer: " + ans.toUpperCase() + ".</b><br>" + $(".expl-t", t).innerHTML;
+    $$('[data-act="ts"]', t).forEach(function (b) { b.disabled = true; b.style.opacity = b.dataset.pick === ans ? 1 : .45; });
+    if (!quiet) { S.tos[t.dataset.key] = { pick: pick, ok: ok }; save(); if (ok) { var r = t.getBoundingClientRect(); addXP(15, "ts|" + t.dataset.key, r.left + 60, r.top + 40); } }
+  }
+  function openTOC(on) {
+    var t = $("#toc"), open = on == null ? !t.classList.contains("open") : on;
+    t.classList.toggle("open", open); $("#scrim").classList.toggle("on", open);
+  }
+  document.addEventListener("click", function (ev) {
+    var b = ev.target.closest("[data-act]");
+    if (!b) { var a = ev.target.closest(".toc a"); if (a) openTOC(false); return; }
+    var act = b.dataset.act, sp = b.closest(".spread");
+    if (act === "opt") {
+      var m = b.closest(".mcq"); if (m.dataset.done) return; m.dataset.done = "1";
+      var i = +b.dataset.i, ans = +m.dataset.ans, ok = i === ans;
+      $$(".opt", m).forEach(function (o, k) { o.disabled = true; if (k === ans) o.classList.add("ok"); });
+      if (!ok) b.classList.add("no");
+      m.dataset.ok = ok ? "1" : "0";
+      var mx = $(".mx", m); mx.hidden = false; mx.innerHTML = '<b class="' + (ok ? "v-ok" : "v-no") + '">' + (ok ? "✓ Correct." : "✕ Not quite.") + "</b> " + $(".expl-t", m).innerHTML;
+      $(".retry", m).hidden = false;
+      if (m.dataset.unlock && sp) $$(".cbox.lock", sp).forEach(function (c) { c.classList.remove("nolabels"); var bt = $('[data-act="labels"]', c); if (bt) bt.textContent = "Hide labels"; });
+      var pgk = (b.closest("[data-key]") || { dataset: {} }).dataset.key, qid = pgk + "|" + hs($(".q", m).textContent);
+      if (ok) { var rc = b.getBoundingClientRect(); addXP(10, qid, rc.left + rc.width / 2, rc.top); }
+      var qk = m.dataset.qk;
+      if (qk) {
+        var qp = S.qp[qk] = S.qp[qk] || {}; if (qp[m.dataset.qi] == null) { qp[m.dataset.qi] = ok ? 1 : 0; save(); }
+        var tot = +m.dataset.qt;
+        if (Object.keys(qp).length >= tot) {
+          var sc = 0; Object.keys(qp).forEach(function (k) { sc += qp[k]; });
+          S.quiz[qk] = { s: sc, t: tot, ts: Date.now() }; save();
+          $$('.score[data-qk="' + qk + '"]').forEach(function (el) { showScore(el, sc, tot, true); });
+          if (sc === tot) { confetti(); addXP(25, "perfect|" + qk); } else addXP(5, "quizdone|" + qk);
+        }
+      }
+    } else if (act === "retry") {
+      var mm = b.closest(".mcq"); delete mm.dataset.done; delete mm.dataset.ok; $$(".opt", mm).forEach(function (o) { o.disabled = false; o.classList.remove("ok", "no"); });
+      $(".mx", mm).hidden = true; b.hidden = true;
+    } else if (act === "labels") { var c = b.closest(".cbox"), h = c.classList.toggle("nolabels"); b.textContent = h ? "Show labels" : "Hide labels"; }
+    else if (act === "ann") { var c2 = b.closest(".cbox"), h2 = c2.classList.toggle("noann"); b.textContent = h2 ? "Show answer on chart" : "Hide answer"; }
+    else if (act === "rv") { var rv = $(".rv", b.parentNode); rv.hidden = !rv.hidden; b.textContent = rv.hidden ? "👁 Show answer" : "🙈 Hide answer"; }
+    else if (act === "rvch") {
+      var r2 = $(".rv", b.parentNode); r2.hidden = !r2.hidden; b.textContent = r2.hidden ? "👁 Show answer" : "🙈 Hide answer";
+      var ch = sp && $$(".cbox", sp).filter(function (x) { return x.querySelector('[data-act="ann"]'); })[0]; if (ch) ch.classList.toggle("noann", r2.hidden);
+    }
+    else if (act === "ts") tsAnswer(b.closest(".tsx"), b.dataset.pick);
+    else if (act === "bm") { var key = b.closest("[data-key]").dataset.key; if (S.bm[key]) delete S.bm[key]; else S.bm[key] = Date.now(); save(); b.classList.toggle("on", !!S.bm[key]); buildTOC(); }
+    else if (act === "complete") {
+      var k2 = b.closest("[data-key]").dataset.key;
+      if (S.done[k2]) delete S.done[k2]; else { S.done[k2] = Date.now(); confetti(); var rr = b.getBoundingClientRect(); addXP(50, "done|" + k2, rr.left + 40, rr.top); }
+      save(); renderComplete(b.parentNode, k2); updateChrome();
+    }
+    else if (act === "part") b.parentNode.classList.toggle("open");
+    else if (act === "seg") go(hashFor(cur.it, +b.dataset.p));
+    else if (act === "print") window.print();
+    else if (act === "jtab") { journalTab = b.dataset.t; refreshTool(); }
+  });
+  document.addEventListener("input", function (ev) {
+    var w = ev.target.closest(".widget[data-w]"); if (w) R.calcWidget(w);
+    var ta = ev.target.closest("textarea.note"); if (ta) { S.notes[ta.closest("[data-key]").dataset.key] = ta.value; save(); }
+    var gs = ev.target.closest("#glossSearch"); if (gs) glossFilter(gs.value);
+    var sc = ev.target.closest("#scrSearch"); if (sc) scrFilter(sc.value);
+    if (ev.target.closest("[data-builder]")) builderUpdate();
+  });
+  document.addEventListener("change", function (ev) { if (ev.target.closest("[data-builder]")) builderUpdate(); if (ev.target.id === "jStrat") { jFilter = ev.target.value; refreshTool(); } });
+  document.addEventListener("keydown", function (e) {
+    var tag = (e.target.tagName || "").toLowerCase(); if (tag === "input" || tag === "textarea" || tag === "select") return;
+    if (e.key === "ArrowRight") step(1); else if (e.key === "ArrowLeft") step(-1); else if (e.key === "Escape") openTOC(false);
+  });
+  var tx = null, bookEl = $("#book");
+  bookEl.addEventListener("touchstart", function (e) { tx = e.touches[0].clientX; }, { passive: true });
+  bookEl.addEventListener("touchend", function (e) { if (tx == null) return; var dx = e.changedTouches[0].clientX - tx; tx = null; if (Math.abs(dx) > 80 && cur.kind === "item") step(dx < 0 ? 1 : -1); });
+  $("#next").onclick = function () { step(1); }; $("#prev").onclick = function () { step(-1); };
+  $("#edgeL").onclick = function () { step(-1); }; $("#edgeR").onclick = function () { step(1); };
+  $("#idxBtn").onclick = function () { openTOC(); }; $("#scrim").onclick = function () { openTOC(false); };
+  $("#toIndex").onclick = function () { openTOC(true); };
+  $("#themeBtn").onclick = function () { S.theme = S.theme === "dark" ? "light" : "dark"; applyTheme(); save(); };
+  function applyTheme() { document.documentElement.setAttribute("data-theme", S.theme); $("#themeBtn").textContent = S.theme === "dark" ? "☀️" : "🌙"; }
+  [["dashBtn", "dash"], ["bmBtn", "bookmarks"], ["glBtn", "glossary"], ["calcBtn", "calc"]].forEach(function (p) { $("#" + p[0]).onclick = function () { go("#/u/" + p[1]); }; });
+  $("#q").addEventListener("keydown", function (e) { if (e.key === "Enter" && this.value.trim()) go("#/u/search/" + encodeURIComponent(this.value.trim())); });
+  $("#q").addEventListener("input", function () { var v = this.value.trim(); if (v.length > 2) go("#/u/search/" + encodeURIComponent(v)); });
+  window.addEventListener("hashchange", route);
+  var wasSingle = single();
+  window.addEventListener("resize", function () { if (single() !== wasSingle) { wasSingle = single(); route(); } });
+
