@@ -358,11 +358,11 @@
     eq.forEach(function (v, i) { pk = Math.max(pk, v); top.push(f(X(i)) + "," + f(Y(pk))); bot.push(f(X(i)) + "," + f(Y(v))); });
     o.push('<polygon points="' + top.join(" ") + " " + bot.reverse().join(" ") + '" style="fill:var(--c-r)" class="ddfill"/>');
     o.push('<polyline class="ov" points="' + pts.join(" ") + '" style="stroke:var(--c-b);stroke-width:2.4"/>');
-    rs.forEach(function (r, i) { o.push('<circle cx="' + f(X(i + 1)) + '" cy="' + f(Y(eq[i + 1])) + '" r="3" style="fill:' + col(r >= 0 ? "g" : "r") + '"/>'); });
+    if (rs.length <= 80) rs.forEach(function (r, i) { o.push('<circle cx="' + f(X(i + 1)) + '" cy="' + f(Y(eq[i + 1])) + '" r="3" style="fill:' + col(r >= 0 ? "g" : "r") + '"/>'); });
     o.push('<text class="axis" x="' + pl + '" y="' + (H - 58) + '">Trade 1 → Trade ' + rs.length + "  (blue = cumulative R, red shade = drawdown)</text>");
     // win/loss strip
     var sw = Math.min(18, pw / Math.max(rs.length, 1));
-    rs.forEach(function (r, i) { o.push('<text x="' + f(pl + i * sw + sw / 2) + '" y="' + (H - 30) + '" text-anchor="middle" style="font:700 11px sans-serif;fill:' + col(r >= 0 ? "g" : "r") + '">' + (r >= 0 ? "W" : "L") + "</text>"); });
+    if (rs.length <= 60) rs.forEach(function (r, i) { o.push('<text x="' + f(pl + i * sw + sw / 2) + '" y="' + (H - 30) + '" text-anchor="middle" style="font:700 11px sans-serif;fill:' + col(r >= 0 ? "g" : "r") + '">' + (r >= 0 ? "W" : "L") + "</text>"); });
     o.push('<text class="axis" x="' + pl + '" y="' + (H - 10) + '">Final: ' + f(eq[eq.length - 1]) + "R · Max drawdown: " + f(maxdd) + "R · Example / Synthetic Data</text>");
     o.push("</svg>");
     return o.join("");

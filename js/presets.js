@@ -169,7 +169,7 @@
   /* ===== 9. Moving averages ===== */
   def("ma-sma-ema", { d: "Price with a 20 SMA and 20 EMA: the EMA reacts faster than the SMA.", n: 44, seed: 71, noise: 0.6, wick: 0.8, sma: [20], ema: [20],
     path: [[0, 100], [12, 120], [20, 125], [26, 112], [32, 108], [43, 124]], ann: [
-      { t: "o", s: "ema20", i: 31, tx: "EMA 20 (faster)", k: "b", dy: -12 }, { t: "o", s: "sma20", i: 35, tx: "SMA 20 (slower)", k: "v", dy: 18 }] });
+      { t: "o", s: "ema20", i: 29, tx: "EMA 20 (faster)", k: "b", dy: -14 }, { t: "o", s: "sma20", i: 39, tx: "SMA 20 (slower)", k: "v", dy: 22 }] });
   def("ema20-trend", { d: "Uptrend riding a rising 20 EMA with pullbacks that bounce near it.", n: 50, seed: 72, noise: 0.5, wick: 0.8, ema: [20],
     path: [[0, 100], [8, 108], [13, 102], [22, 122], [27, 113], [35, 134], [40, 124], [49, 146]], ann: [
       { t: "m", i: 13, at: "l", tx: "Pullback near EMA", k: "g" }, { t: "m", i: 27, at: "l", tx: "Pullback near EMA", k: "g" }, { t: "m", i: 40, at: "l", tx: "Pullback near EMA", k: "g" }] });
@@ -258,7 +258,7 @@
       { t: "h", y: 124.7, tx: "38.2%", k: "b", d: 1, lp: "l" }, { t: "h", y: 120, tx: "50%", k: "a", d: 1, lp: "l" }, { t: "h", y: 115.3, tx: "61.8%", k: "r", d: 1, lp: "l" }, { t: "m", i: 28, at: "l", tx: "Pauses near 50%", k: "g" }] });
   def("confluence-setup", { d: "Several independent things line up: uptrend, support zone, 20 EMA, low-volume pullback.", n: 56, seed: 121, noise: 0.5, wick: 0.8, ema: [20], vol: true, vsr: [[36, 46, 0.55]],
     path: [[0, 100], [14, 124], [22, 116], [34, 146], [46, 126], [55, 148]], ann: [
-      { t: "z", y1: 120, y2: 124.5, tx: "Old resistance = support", k: "b", from: 20, to: 55 }, { t: "m", i: 46, at: "l", tx: "Pullback at support + EMA", k: "g" }] });
+      { t: "z", y1: 120, y2: 124.5, tx: "Old resistance = support", k: "b", from: 20, to: 55, lx: 19 }, { t: "m", i: 46, at: "l", tx: "Pullback: support + EMA", k: "g", dx: 24 }] });
   def("weekly-context", { d: "WEEKLY chart (1 candle = 1 week): long uptrend and a major resistance zone above.", n: 60, seed: 122, noise: 1, wick: 1, path: [[0, 100], [20, 140], [30, 125], [50, 165], [59, 172]], ann: [
     { t: "z", y1: 164, y2: 172, tx: "Major resistance", k: "r", from: 30 }, { t: "s", i: 0, j: 20, tx: "Weekly uptrend", k: "g" }] });
   def("h4-entry", { d: "4-HOUR chart: finer entry timing but much more noise than daily candles.", n: 60, seed: 123, noise: 2.2, wick: 1.4, path: [[0, 100], [20, 108], [30, 102], [59, 124]], ann: [
@@ -281,7 +281,7 @@
       { t: "h", y: 111, from: 15, to: 22, tx: "Stop 1", k: "r", dy: 16 }, { t: "h", y: 124, from: 29, to: 36, tx: "Stop 2", k: "r", dy: 16 }, { t: "h", y: 141, from: 42, to: 45, tx: "Stop 3", k: "r", dy: 16 }, { t: "m", i: 45, at: "l", tx: "Stopped out in profit", k: "g" }] });
   def("trade-partial", { d: "Partial exit at +1R then stop moved to breakeven; remainder runs to a bigger target.", n: 40, seed: 136, noise: 0.45, wick: 0.7,
     path: [[0, 100], [10, 120], [16, 112], [20, 120], [30, 134], [34, 128], [39, 140]], ann: [
-      { t: "h", y: 120, from: 20, tx: "Entry ₹120", k: "b" }, { t: "h", y: 112, from: 20, to: 26, tx: "Initial stop ₹112", k: "r", dy: 16 }, { t: "h", y: 128, from: 24, to: 28, tx: "+1R: sell half", k: "g" }, { t: "h", y: 120, from: 26, tx: "Stop moved to breakeven", k: "a", dy: 16 }] });
+      { t: "h", y: 120, from: 20, tx: "Entry ₹120", k: "b" }, { t: "h", y: 112, from: 20, to: 26, tx: "Initial stop ₹112", k: "r", dy: 16 }, { t: "h", y: 128, from: 24, to: 28, tx: "+1R: sell half", k: "g" }, { t: "h", y: 120, from: 26, tx: "Stop moved to breakeven", k: "a", dy: 22 }] });
   def("gap-risk", { d: "Overnight gap: price opens BELOW the stop, so the real loss is bigger than the planned 1R.", n: 30, seed: 137, noise: 0.45, wick: 0.7,
     path: [[0, 100], [10, 118], [16, 112], [20, 120], [24, 118], [29, 104]], set: { 25: [-9, -8, -12, -10] }, ann: [
       { t: "h", y: 112, from: 20, tx: "Stop ₹112", k: "r", dy: 16 }, { t: "m", i: 25, at: "h", tx: "Gap down below stop", k: "r" }, { t: "h", y: 120, from: 20, to: 24, tx: "Entry ₹120", k: "b" }] });

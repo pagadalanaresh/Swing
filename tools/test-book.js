@@ -19,12 +19,13 @@ for (let d = 1; d <= 90; d++) {
   if (!B.days[d]) { bad("Day " + d + " missing"); continue; }
   try { R.daySpreads(B.days[d], d, partOf(d)).forEach((p, i) => chk("Day " + d + " s" + (i + 1), p.l + p.r)); } catch (e) { bad("Day " + d + ": " + e.message); }
 }
+for (let d = 1; d <= 90; d++) if (!(B.deep && B.deep[d])) bad("Day " + d + " has no deep explanation");
 for (let w = 2; w <= 12; w++) {
   if (!B.checkpoints[w]) { bad("Checkpoint week " + w + " missing"); continue; }
   try { R.cpSpreads(B.checkpoints[w]).forEach((p, i) => chk("CP" + w + " s" + (i + 1), p.l + p.r)); } catch (e) { bad("CP " + w + ": " + e.message); }
 }
 B.chapters.forEach(c => { try { R.chapSpreads(c).forEach((p, i) => { chk(c.id + " s" + (i + 1), p.l + p.r); if (!p.r || p.r.length < 20) bad(c.id + " s" + (i + 1) + " has an empty right page"); }); } catch (e) { bad(c.id + ": " + e.message); } });
-const need = ["strat-01", "strat-02", "strat-03", "strat-04", "strat-05", "strat-06", "strat-07", "strat-08", "strat-09", "strat-10", "screen-workflow", "build-a-trade", "final-exam", "final-framework", "capstone"].concat(Array.from({ length: 13 }, (_, i) => "inst-" + String(i + 1).padStart(2, "0")));
+const need = ["strat-01", "strat-02", "strat-03", "strat-04", "strat-05", "strat-06", "strat-07", "strat-08", "strat-09", "strat-10", "screen-workflow", "screener-library", "build-a-trade", "final-exam", "final-framework", "capstone"].concat(Array.from({ length: 13 }, (_, i) => "inst-" + String(i + 1).padStart(2, "0")));
 need.forEach(id => { if (!B.chapters.some(c => c.id === id)) bad("chapter missing: " + id); });
 if (B.screeners.length !== 10) bad("screeners: " + B.screeners.length + "/10");
 if (B.takeskip.length < 30) bad("takeskip: " + B.takeskip.length + "/30");

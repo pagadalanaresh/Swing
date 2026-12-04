@@ -7,7 +7,7 @@
 
   function words(h) { return String(h).replace(/<[^>]*>/g, " ").split(/\s+/).filter(Boolean).length; }
   function lbl(icon, text, tone) { return '<div class="lbl ' + (tone || "") + '"><span class="ic">' + icon + "</span>" + text + "</div>"; }
-  function pts(a) { return a && a.length ? '<ul class="pts">' + a.map(function (x) { return "<li>" + md(x) + "</li>"; }).join("") + "</ul>" : ""; }
+  function pts(a, cls) { return a && a.length ? '<ul class="pts ' + (cls || "") + '">' + a.map(function (x) { return "<li>" + md(x) + "</li>"; }).join("") + "</ul>" : ""; }
   function steps(a) { return a && a.length ? '<ol class="vsteps">' + a.map(function (s, i) { return '<li style="--i:' + i + '">' + md(s) + "</li>"; }).join("") + "</ol>" : ""; }
   var ART = '<svg class="art" viewBox="0 0 220 90" aria-hidden="true"><g stroke-width="2"><line x1="14" x2="14" y1="38" y2="80" stroke="var(--c-g)"/><rect x="8" y="50" width="12" height="22" fill="var(--c-g)" stroke="var(--c-g)"/><line x1="44" x2="44" y1="30" y2="70" stroke="var(--c-r)"/><rect x="38" y="36" width="12" height="26" fill="var(--c-r)" stroke="var(--c-r)"/><line x1="74" x2="74" y1="24" y2="62" stroke="var(--c-g)"/><rect x="68" y="30" width="12" height="24" fill="var(--c-g)" stroke="var(--c-g)"/><line x1="104" x2="104" y1="14" y2="54" stroke="var(--c-g)"/><rect x="98" y="20" width="12" height="28" fill="var(--c-g)" stroke="var(--c-g)"/><line x1="134" x2="134" y1="20" y2="52" stroke="var(--c-r)"/><rect x="128" y="26" width="12" height="18" fill="var(--c-r)" stroke="var(--c-r)"/><line x1="164" x2="164" y1="8" y2="46" stroke="var(--c-g)"/><rect x="158" y="12" width="12" height="26" fill="var(--c-g)" stroke="var(--c-g)"/><line x1="194" x2="194" y1="2" y2="38" stroke="var(--c-g)"/><rect x="188" y="6" width="12" height="24" fill="var(--c-g)" stroke="var(--c-g)"/></g></svg>';
   function decor(title, sub, icon) {
@@ -51,6 +51,19 @@
       l: lbl("📝", "Simple explanation") + d.explain.map(function (p, i) { return '<p class="' + (i === 0 ? "dropcap" : "") + '">' + md(p) + "</p>"; }).join("") + terms,
       r: sv && sv.chart ? visual({ chart: sv.chart, cap: "Same chart, now with labels. Read it again." }) : decor(d.title, "Explained in short, simple sentences", "📝")
     });
+    var deep = root.BOOK && root.BOOK.deep && root.BOOK.deep[n];
+    if (deep) {
+      var N = deep.sections.length;
+      deep.sections.forEach(function (s, i) {
+        S.push({
+          t: s.h, tone: "explain",
+          l: lbl("📖", "Go deeper · " + (i + 1) + " of " + N) + "<h2>" + md(s.h) + "</h2>" + s.p.map(function (p, j) { return '<p class="' + (i === 0 && j === 0 ? "dropcap" : "") + '">' + md(p) + "</p>"; }).join("") +
+            (s.tip ? '<div class="callout g"><b>💡 ' + md(s.tipT || "Think of it like this") + "</b>" + md(s.tip) + "</div>" : ""),
+          r: visual(s.v)
+        });
+      });
+      S.push({ t: "Mistakes and recap", tone: "fail", l: lbl("⚠️", "Common mistakes") + pts(deep.mistakes, "bad"), r: lbl("✅", "Recap — remember this") + pts(deep.recap, "good") + ART });
+    }
     S.push(exSpread("Example 1", "✅", d.ex1, "good"));
     S.push(exSpread("Example 2", "🔄", d.ex2, "good"));
     S.push(exSpread("Bad example", "🚫", d.bad, "bad"));
@@ -131,6 +144,8 @@
       });
       flush();
     });
+    var sm = /^strat-(\d+)$/.exec(c.id);
+    if (sm) S.push({ t: "Backtest this strategy", tone: "challenge", l: lbl("🧪", "Backtest this strategy") + '<p class="big">Run these exact rules on data and read the results.</p><p>The simulator applies the frozen rules to every stock and records each trade. You get win rate, average win and loss in R, expectancy, profit factor, drawdown and an in-sample vs out-of-sample check.</p><p><button class="btn" data-act="btrun" data-s="' + (+sm[1] - 1) + '">▶ Open the Backtest Simulator</button></p><div class="callout a"><b>Be careful</b>Results on synthetic data only teach the method. Use your own CSV history for a real test. Never change the rules after seeing a loss — make a new version.</div>', r: visual({ flow: ["Frozen rules", "Data", "Simulate every trade", "Record R", "Stats", "Out-of-sample check"], cap: "The same steps you learned in Days 79–84." }) + ART });
     S.push({ t: "Chapter complete", tone: "rule", l: lbl("🏁", "Chapter finished") + "<p class=\"big\">Well done. Mark it complete, then continue.</p>" + ART, r: '<div class="complete" data-slot="complete"></div><div data-slot="nextup"></div><p class="disc">Education only. Not financial advice. Examples are hypothetical or synthetic and are not recommendations to buy or sell any security.</p>' });
     return S;
   }

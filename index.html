@@ -1,17 +1,19 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="paper">
 <head>
 <meta charset="UTF-8">
+<meta name="color-scheme" content="light dark">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Swing Trading: From Zero to Confident — 90-Day Interactive Book</title>
 <meta name="description" content="An interactive 90-day swing trading book for the Indian equity market. Charts, examples, quizzes, calculators and a strategy playbook. Education only.">
 <link rel="stylesheet" href="css/styles.css">
 </head>
-<body>
-<header class="top">
-  <button class="ib" id="idxBtn" aria-label="Open book index" title="Contents">☰</button>
+<body class="library">
+<!-- Library header (shown on the Library screen only) -->
+<header class="top" id="libbar">
+  <button class="ib" id="idxBtn" aria-label="Open contents" title="Contents">☰</button>
   <a class="brand" href="#/"><i aria-hidden="true"></i><span>Swing Trading Book</span></a>
-  <div class="search"><input id="q" type="search" placeholder="Search lessons…" aria-label="Search the book" autocomplete="off"></div>
+  <div class="search"><input id="q" type="search" placeholder="Search the book…" aria-label="Search the book" autocomplete="off"></div>
   <div class="tools">
     <span class="stat" id="streakChip" title="Reading streak">🔥 0 days</span>
     <span class="stat opt-hide" id="xpChip" title="Experience points">⭐ 0 XP · Lv 1</span>
@@ -19,10 +21,37 @@
     <button class="ib" id="bmBtn" aria-label="My bookmarks" title="Bookmarks">★</button>
     <button class="ib opt-hide" id="glBtn" aria-label="Glossary" title="Glossary">📖</button>
     <button class="ib opt-hide" id="calcBtn" aria-label="Calculators" title="Calculators">🧮</button>
-    <button class="ib" id="themeBtn" aria-label="Toggle dark or light theme" title="Theme">🌙</button>
+    <button class="ib" id="themeBtn" aria-label="Change reading theme" title="Theme">🌙</button>
+    <button class="ib" id="fsBtn0" aria-label="Full screen" title="Full screen">⛶</button>
   </div>
   <div class="pbar" id="pbar"></div>
 </header>
+
+<section class="library" id="library" aria-label="Library"></section>
+
+<!-- Reader chrome: overlays the page, hides itself while you read -->
+<div class="rbar" id="rbar">
+  <button class="rb" id="rBack" aria-label="Back to library"><span aria-hidden="true">‹</span> Library</button>
+  <button class="rb ic" id="rToc" aria-label="Contents" title="Contents">☰</button>
+  <div class="rtitle" id="rTitle"></div>
+  <div class="rsearch"><input id="rq" type="search" placeholder="Search…" aria-label="Search the book" autocomplete="off"></div>
+  <button class="rb ic" id="rSearch" aria-label="Search" title="Search">🔍</button>
+  <button class="rb ic" id="rAa" aria-label="Appearance" title="Text size and theme"><b style="font-family:Georgia,serif">A<small>a</small></b></button>
+  <button class="rb ic" id="rBm" aria-label="Bookmark" title="Bookmark this lesson">☆</button>
+  <button class="rb ic" id="rFs" aria-label="Full screen" title="Full screen (F)">⛶</button>
+</div>
+<div class="aapop" id="aaPop" hidden role="dialog" aria-label="Appearance">
+  <div class="aarow"><button class="mini" id="fsDown" aria-label="Smaller text">A</button><input type="range" id="fsRange" min="0.85" max="2" step="0.05" aria-label="Text size"><button class="mini" id="fsUp" aria-label="Larger text" style="font-size:1.2rem">A</button></div>
+  <div class="aarow themes" id="themeRow"></div>
+  <div class="aarow"><button class="mini on" data-font="serif">Serif</button><button class="mini" data-font="sans">Sans</button><button class="mini" id="animBtn">Page turn: on</button></div>
+  <div class="aarow"><button class="mini" id="fsBtn2">⛶ Full screen reading</button></div>
+</div>
+<div class="rfoot" id="rfoot">
+  <button class="rb ic" id="prevL" aria-label="Previous lesson" title="Previous lesson">⏮</button>
+  <div class="scrubwrap"><input type="range" id="scrub" min="1" max="1" value="1" aria-label="Page in this lesson"><div class="flabel" id="fLabel"></div></div>
+  <button class="rb ic" id="nextL" aria-label="Next lesson" title="Next lesson">⏭</button>
+</div>
+
 <nav class="toc" id="toc" aria-label="Book index"></nav>
 <div class="scrim" id="scrim"></div>
 <main class="desk">
@@ -30,20 +59,15 @@
     <button class="edge l" id="edgeL" aria-label="Previous page" hidden>‹</button>
     <button class="edge r" id="edgeR" aria-label="Next page" hidden>›</button>
   </div>
-  <div class="ctrl" id="ctrl" hidden>
-    <button class="nb" id="prev"><span aria-hidden="true">◀</span><span class="t">Previous</span></button>
-    <button class="nb" id="toIndex" aria-label="Back to index">☰<span class="t"> Index</span></button>
-    <div class="segs" id="segs"></div>
-    <span class="pgno" id="pgno"></span>
-    <button class="nb pri" id="next"><span class="t">Next</span><span aria-hidden="true">▶</span></button>
-  </div>
 </main>
+<div class="toast" id="toast" hidden></div>
 <noscript><p style="padding:2rem">This book needs JavaScript. It works offline — no server required.</p></noscript>
 <script>window.BOOK = { days: {}, checkpoints: {}, chapters: [], screeners: [], takeskip: [] };</script>
 <script src="js/charts.js"></script>
 <script src="js/presets.js"></script>
 <script src="js/render.js"></script>
 <script src="js/spreads.js"></script>
+<script src="js/backtest.js"></script>
 <script src="js/data/glossary.js"></script>
 <script src="js/data/days-01-05.js"></script>
 <script src="js/data/days-06-10.js"></script>
@@ -63,6 +87,24 @@
 <script src="js/data/days-76-80.js"></script>
 <script src="js/data/days-81-85.js"></script>
 <script src="js/data/days-86-90.js"></script>
+<script src="js/data/deep-01-05.js"></script>
+<script src="js/data/deep-06-10.js"></script>
+<script src="js/data/deep-11-15.js"></script>
+<script src="js/data/deep-16-20.js"></script>
+<script src="js/data/deep-21-25.js"></script>
+<script src="js/data/deep-26-30.js"></script>
+<script src="js/data/deep-31-35.js"></script>
+<script src="js/data/deep-36-40.js"></script>
+<script src="js/data/deep-41-45.js"></script>
+<script src="js/data/deep-46-50.js"></script>
+<script src="js/data/deep-51-55.js"></script>
+<script src="js/data/deep-56-60.js"></script>
+<script src="js/data/deep-61-65.js"></script>
+<script src="js/data/deep-66-70.js"></script>
+<script src="js/data/deep-71-75.js"></script>
+<script src="js/data/deep-76-80.js"></script>
+<script src="js/data/deep-81-85.js"></script>
+<script src="js/data/deep-86-90.js"></script>
 <script src="js/data/strat-01.js"></script>
 <script src="js/data/strat-02.js"></script>
 <script src="js/data/strat-03.js"></script>
@@ -75,6 +117,7 @@
 <script src="js/data/strat-10.js"></script>
 <script src="js/data/screeners.js"></script>
 <script src="js/data/workflow.js"></script>
+<script src="js/data/zz-screener-library.js"></script>
 <script src="js/data/takeskip-lab.js"></script>
 <script src="js/data/inst-01.js"></script>
 <script src="js/data/inst-02.js"></script>

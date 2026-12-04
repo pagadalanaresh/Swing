@@ -14,9 +14,20 @@ It is a static website (HTML + CSS + vanilla JavaScript). No backend, no databas
 * **Screener Library** (10 screeners), **Screener Builder**, **Screener-to-Chart workflow**.
 * **Institutional strategies** explained in simple English, with sources and a practice lab.
 * **Take-or-Skip Lab** (30+ examples), **Build-a-Trade Lab**, **Final 90-Day Exam**, **Final Capstone** simulation and the **Final Trading Framework**.
+* **Backtest Simulator:** pick any of the 10 strategies and run its frozen rules on synthetic data or on your own daily CSV history. It shows trades, win rate, average win and loss in R, expectancy, profit factor, drawdown, losing streak, an equity curve, results by market regime, and an in-sample vs out-of-sample check. It can also compare all 10 strategies on the same data and send trades to the Journal.
 * **Tools:** position-size calculator, risk/reward calculator, expectancy calculator, **Backtest Journal** (save locally, export/import CSV) with a **performance dashboard** and strategy comparison.
 * **Reader features:** hardcover that opens, realistic two-page flip (single page on phones), XP, levels and a reading streak, page-edge click zones, arrow-key and swipe navigation, contents, search, searchable glossary (terms are underlined in lessons), bookmarks, notes, progress dashboard, dark / light theme, print-friendly strategy cards.
 * Progress, bookmarks, quiz scores, notes, theme and journal are saved in your browser (`localStorage`). If storage is blocked, the book still works (nothing is saved).
+
+## Reading like a books app
+
+* **Library** home screen (like Apple Books): a *Continue reading* card, a shelf of covers for the 12 course parts, the playbook, labs and exams, plus tools.
+* **Immersive reader:** the page fills the screen. The top bar and bottom bar hide themselves while you read.
+  * Tap or click the **middle** of a page (or press **M**) to show or hide the menu.
+  * Tap the **edges** of a page, press **← →**, or swipe to turn pages.
+  * Press **F** (or the ⛶ button) for **full screen**. In full screen move the mouse to the top or bottom edge to bring the menu back. **Esc** exits.
+  * The **Aa** button changes text size, font (serif / sans), theme (**Paper, Sepia, Gray, Night**) and turns the page-turn animation on or off.
+  * The bottom slider scrubs through the current lesson and shows pages and minutes left. **B** bookmarks the lesson.
 
 ## Run it on your computer
 

@@ -1,15 +1,15 @@
-/* Swing Book reader: two-page flipbook, bite-sized spreads, XP, bookmarks, search, tools. */
+/* Swing Book reader: library + immersive two-page reader (Apple Books / Kindle style), XP, bookmarks, search, tools. */
 (function () {
   "use strict";
   var BC = window.BookCharts, R = window.BookRender, B = window.BOOK, esc = BC.esc, md = R.md;
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
-  var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (reduce) document.body.classList.add("reduce");
+  var sysReduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var reduce = sysReduce;
 
   /* ---------------- state (localStorage with in-memory fallback) ---------------- */
-  var KEY = "swingbook.v2", S = { done: {}, bm: {}, quiz: {}, notes: {}, tos: {}, lab: {}, journal: [], theme: "light", last: "", seen: {}, xp: 0, streak: { last: "", n: 0 }, qp: {}, xpd: {} };
-  try { var raw = localStorage.getItem(KEY) || localStorage.getItem("swingbook.v1"); if (raw) S = Object.assign(S, JSON.parse(raw)); } catch (e) { /* storage blocked: stay in memory */ }
+  var KEY = "swingbook.v2", S = { done: {}, bm: {}, quiz: {}, notes: {}, tos: {}, lab: {}, journal: [], last: "", seen: {}, xp: 0, streak: { last: "", n: 0 }, qp: {}, xpd: {}, set: { theme: "paper", fs: 1.1, font: "serif", anim: true, v: 4 }, hint: 0 };
+  try { var raw = localStorage.getItem(KEY) || localStorage.getItem("swingbook.v1"); if (raw) { var o = JSON.parse(raw); S = Object.assign(S, o); S.set = Object.assign({ theme: "paper", fs: 1.1, font: "serif", anim: true }, o.set || {}); if (!S.set.v || S.set.v < 4) { S.set.fs = 1.1; S.set.v = 4; } if (o.theme && !(o.set && o.set.theme)) S.set.theme = o.theme === "dark" ? "night" : "paper"; } } catch (e) { /* storage blocked: stay in memory */ }
   var saveT;
   function save() { clearTimeout(saveT); saveT = setTimeout(function () { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }, 120); }
 
@@ -21,9 +21,9 @@
   ];
   function partOfDay(n) { for (var i = 0; i < PARTS.length; i++) if (n >= PARTS[i][1] && n <= PARTS[i][2]) return PARTS[i][0]; return ""; }
   var TOOLS = [
-    { id: "screeners", title: "Screener Library", part: "Bonus: Strategy Playbook", order: 150 },
     { id: "builder", title: "Screener Builder", part: "Bonus: Strategy Playbook", order: 152 },
     { id: "tos", title: "Take-or-Skip Lab (30+)", part: "Practice Labs", order: 270 },
+    { id: "backtest", title: "Backtest Simulator (run a strategy)", part: "Practice Labs", order: 275 },
     { id: "journal", title: "Backtest Journal & Dashboard", part: "Practice Labs", order: 280 }
   ];
   var SEQ = [], BYKEY = {};
@@ -55,6 +55,8 @@
   function pct() { var c = 0; for (var d = 1; d <= 90; d++) if (S.done["day-" + d]) c++; return c; }
   function single() { return window.innerWidth < 900; }
   function hs(s) { var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; }
+  function words(h) { return String(h).replace(/<svg[\s\S]*?<\/svg>/g, " ").replace(/<template[\s\S]*?<\/template>/g, " ").replace(/<[^>]*>/g, " ").split(/\s+/).filter(Boolean).length; }
+  function toast(msg) { var t = $("#toast"); if (!t) return; t.textContent = msg; t.hidden = false; t.classList.remove("show"); void t.offsetWidth; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(function () { t.hidden = true; }, 3200); }
   function confetti() {
     if (reduce) return;
     var cols = ["#2fd68a", "#5aa8ff", "#ffbf47", "#ff6a7e", "#a98bff"];
@@ -74,6 +76,50 @@
     var c = $("#xpChip"); if (c) { c.classList.remove("bump"); void c.offsetWidth; c.classList.add("bump"); }
     if (reduce || x == null) return;
     var p = document.createElement("div"); p.className = "xp-pop"; p.textContent = "+" + n + " XP"; p.style.left = x + "px"; p.style.top = y + "px"; document.body.appendChild(p); setTimeout(function () { p.remove(); }, 1300);
+  }
+
+  /* ---------------- appearance settings (Apple Books style) ---------------- */
+  var THEMES = [["paper", "Paper", "#fffdf6", "#1c2233"], ["sepia", "Sepia", "#f3e8cf", "#3b2f1e"], ["gray", "Gray", "#4a4e57", "#ececf0"], ["night", "Night", "#161d33", "#eaeefb"]];
+  function applySettings() {
+    var set = S.set, root = document.documentElement;
+    root.setAttribute("data-theme", set.theme); root.setAttribute("data-font", set.font); root.style.setProperty("--fs", set.fs);
+    reduce = sysReduce || !set.anim; document.body.classList.toggle("reduce", reduce);
+    var tb = $("#themeBtn"); if (tb) tb.textContent = set.theme === "night" ? "☀️" : set.theme === "paper" ? "🌙" : "🎨";
+    $$("#themeRow button").forEach(function (b) { b.classList.toggle("on", b.dataset.t === set.theme); });
+    $$("[data-font]").forEach(function (b) { b.classList.toggle("on", b.dataset.font === set.font); });
+    var fr = $("#fsRange"); if (fr) fr.value = set.fs;
+    var ab = $("#animBtn"); if (ab) ab.textContent = "Page turn: " + (set.anim ? "on" : "off");
+  }
+  function buildThemeRow() {
+    $("#themeRow").innerHTML = THEMES.map(function (t) { return '<button class="sw" data-t="' + t[0] + '" style="background:' + t[2] + ";color:" + t[3] + '" aria-label="' + t[1] + ' theme"><b>Aa</b><small>' + t[1] + "</small></button>"; }).join("");
+  }
+
+  /* ---------------- modes, chrome, fullscreen ---------------- */
+  var chromeT = null;
+  function inFS() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function toggleFS() {
+    var el = document.documentElement;
+    try {
+      if (inFS()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
+      else if (el.requestFullscreen) { var p = el.requestFullscreen(); if (p && p.catch) p.catch(function () { toast("Full screen is blocked here. Use your browser’s full-screen shortcut."); }); }
+      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+      else { document.body.classList.toggle("immersive"); toast("Immersive mode toggled (this browser has no full-screen API)."); }
+    } catch (e) { toast("Full screen is not available in this browser."); }
+  }
+  function pinned() { return cur.kind === "util" || (cur.kind === "item" && cur.spreads[cur.page] && cur.spreads[cur.page].wide != null); }
+  function showChrome(stay) {
+    if (document.body.classList.contains("library")) return;
+    document.body.classList.add("chrome"); clearTimeout(chromeT);
+    if (!stay && !pinned()) chromeT = setTimeout(hideChrome, 3600);
+  }
+  function hideChrome() {
+    if (pinned() || !$("#aaPop").hidden || $("#toc").classList.contains("open") || document.activeElement === $("#rq")) return;
+    document.body.classList.remove("chrome");
+  }
+  function toggleChrome() { if (document.body.classList.contains("chrome")) { clearTimeout(chromeT); document.body.classList.remove("chrome"); $("#aaPop").hidden = true; } else showChrome(); }
+  function setMode(mode) {
+    var b = document.body; b.classList.toggle("library", mode === "library"); b.classList.toggle("reading", mode === "reading");
+    if (mode === "library") { b.classList.remove("chrome"); $("#aaPop").hidden = true; } else showChrome();
   }
 
   /* ---------------- routing ---------------- */
@@ -103,21 +149,24 @@
     book.classList.toggle("single", single());
     if (r.kind === "item") {
       var sp = spreadsOf(r.it); if (r.page >= sp.length) r.page = sp.length - 1;
-      var pos = r.it.idx * 1000 + r.page;
+      var pos = r.it.idx * 1000 + r.page, wasLib = cur.kind === "cover";
       dir = cur.kind === "item" ? (pos > cur.pos ? "next" : pos < cur.pos ? "prev" : "fade") : "fade";
       cur = { kind: "item", it: r.it, page: r.page, pos: pos, spreads: sp };
       S.last = hashFor(r.it, r.page); (S.seen[r.it.key] = S.seen[r.it.key] || []); if (S.seen[r.it.key].indexOf(r.page) < 0) S.seen[r.it.key].push(r.page); save(); touchStreak();
+      setMode("reading");
       present(spreadEl(sp[r.page], { key: r.it.key, short: r.it.short, bm: r.it.type !== "tool" }, r.page), dir);
+      if (wasLib && !S.hint) { S.hint = 1; save(); setTimeout(function () { toast("Tap the middle of the page for the menu · tap the edges or use ← → to turn · press F for full screen"); }, 900); }
     } else if (r.kind === "util") {
       cur = { kind: "util", it: null, page: 0, pos: -1, name: r.name };
+      setMode("reading");
       present(spreadEl({ wide: utilHTML(r.name, r.q) }, { key: "u-" + r.name, short: "", bm: false }, 0), "fade");
-    } else { cur = { kind: "cover", it: null, page: 0, pos: -1 }; showCover(); }
+    } else { cur = { kind: "cover", it: null, page: 0, pos: -1 }; showLibrary(); setMode("library"); }
     updateChrome();
   }
   function present(nel, dir) {
     var book = $("#book"), spreads = $$(".spread", book), old = spreads[0];
     spreads.slice(1).forEach(function (x) { x.remove(); });
-    $$(".flipper,.coverwrap", book).forEach(function (x) { x.remove(); });
+    $$(".flipper", book).forEach(function (x) { x.remove(); });
     if (old && !reduce && !single() && (dir === "next" || dir === "prev") && !old.classList.contains("wide") && !nel.classList.contains("wide")) { flip(old, nel, dir); return; }
     if (old && !reduce && single() && dir === "next" && !nel.classList.contains("wide")) {
       book.insertBefore(nel, old); old.classList.add("single-out"); setTimeout(function () { old.remove(); }, 580); postRender(nel); return;
@@ -151,32 +200,50 @@
     var ni = cur.it.idx + delta; if (ni < 0 || ni >= SEQ.length) return;
     var it = SEQ[ni]; go(delta > 0 ? it.hash : hashFor(it, spreadsOf(it).length - 1));
   }
+  function stepLesson(delta) { if (cur.kind !== "item") return; var ni = cur.it.idx + delta; if (ni >= 0 && ni < SEQ.length) go(SEQ[ni].hash); }
 
-  /* ---------------- hardcover ---------------- */
-  function coverHTML() {
-    var started = !!S.last;
-    return '<div class="hardcover" id="hardcover"><div class="front"><small>An interactive 90-day book</small><h1>Swing Trading<em>From Zero to Confident</em></h1>' + R.ART.replace('class="art"', 'class="art emb"') +
-      '<p>Charts, examples, failed trades and practice for the Indian equity market. 45–90 minutes a day.</p><button class="btn" data-open="1">📖 ' + (started ? "Continue reading" : "Open the book") + '</button><div class="warnbox"><b>Education only. Not financial advice.</b> All prices are hypothetical or synthetic.</div></div><div class="inside"></div></div>' +
-      '<div class="cover-meta">' + pct() + " of 90 lessons complete · ← → turns pages</div>";
-  }
-  function showCover() {
-    var book = $("#book"); $$(".spread,.flipper,.coverwrap", book).forEach(function (x) { x.remove(); });
-    var w = document.createElement("div"); w.className = "coverwrap"; w.innerHTML = coverHTML(); book.appendChild(w);
-  }
-  document.addEventListener("click", function (e) {
-    var o = e.target.closest("[data-open]"); if (!o) return;
-    var hc = $("#hardcover");
-    if (hc && !reduce) { hc.classList.add("open"); setTimeout(function () { go(S.last || "#/day/1"); }, 1000); } else go(S.last || "#/day/1");
-  });
-
-  /* ---------------- chrome: toc, controls, progress ---------------- */
+  /* ---------------- library (home screen) ---------------- */
   function groups() {
     var g = [], last = null;
     SEQ.forEach(function (it) { if (!last || last.name !== it.part) { last = { name: it.part, items: [] }; g.push(last); } last.items.push(it); });
     return g;
   }
+  var GLYPH = { "Part 1": "🚀", "Part 2": "📊", "Part 3": "📐", "Part 4": "📈", "Part 5": "🎯", "Part 6": "🛡️", "Part 7": "⚙️", "Part 8": "🧠", "Part 9": "🧱", "Part 10": "🔬", "Part 11": "🧪", "Part 12": "🏁", "Bonus: S": "📚", "Bonus: H": "🏛️", "Practice": "🕹️", "Final 90": "📝", "Final Ca": "🎓" };
+  function glyphFor(name) { var k = Object.keys(GLYPH).filter(function (x) { return name.indexOf(x) === 0; })[0]; return k ? GLYPH[k] : "📘"; }
+  function lastItem() { var m = (S.last || "").match(/#\/(day|cp|chap|tool)\/([^/]+)/); return m ? BYKEY[m[1] + "-" + m[2]] : null; }
+  function coverCard(g, i) {
+    var done = g.items.filter(function (x) { return S.done[x.key]; }).length, tot = g.items.length, first = g.items.filter(function (x) { return !S.done[x.key]; })[0] || g.items[0];
+    var m = g.name.match(/^Part (\d+)/), num = m ? m[1] : "★", title = g.name.replace(/^Part \d+ · /, "");
+    return '<a class="cover" href="' + first.hash + '" style="--h:' + ((i * 47 + 205) % 360) + '"><div class="cv"><span class="cn">' + num + '</span><span class="cg">' + glyphFor(g.name) + "</span>" + R.ART.replace('class="art"', 'class="art cvart"') + '</div><div class="ct">' + esc(title) + '</div><div class="cm">' + tot + (tot === 1 ? " lesson" : " lessons") + " · " + done + ' done</div><div class="pbar2"><i style="width:' + Math.round(done / tot * 100) + '%"></i></div></a>';
+  }
+  function libraryHTML() {
+    var g = groups(), n = pct(), it = lastItem() || SEQ[0], started = !!S.last;
+    var course = g.filter(function (x) { return /^Part /.test(x.name); }), more = g.filter(function (x) { return !/^Part /.test(x.name); });
+    var nextUndone = SEQ.filter(function (x) { return x.type === "day" && !S.done[x.key]; })[0];
+    var tiles = [["📊", "Dashboard", "#/u/dash"], ["★", "Bookmarks", "#/u/bookmarks"], ["📖", "Glossary", "#/u/glossary"], ["🧮", "Calculators", "#/u/calc"], ["🧪", "Backtest Simulator", "#/tool/backtest"], ["📒", "Backtest Journal", "#/tool/journal"], ["⚖️", "Take-or-Skip Lab", "#/tool/tos"], ["🔎", "Screener Library", "#/chap/screener-library"], ["🧩", "Screener Builder", "#/tool/builder"]];
+    return '<div class="lib-wrap"><div class="lib-head"><div><h1>Library</h1><p>Your 90-day swing trading course</p></div></div>' +
+      '<div class="hero"><div class="bk" id="heroBook"><div class="bkin"><small>An interactive 90-day book</small><b>Swing Trading</b><em>From Zero to Confident</em>' + R.ART.replace('class="art"', 'class="art"') + '</div></div>' +
+      '<div class="hinfo"><div class="eyebrow">' + (started ? "CONTINUE READING" : "START READING") + "</div><h2>" + esc(it.title) + "</h2><p>" + esc(it.part) + "</p>" +
+      '<div class="pbar2"><i style="width:' + Math.round(n / 90 * 100) + '%"></i></div><small class="expl">' + n + " of 90 lessons complete · " + S.xp + " XP · Level " + level() + " · 🔥 " + S.streak.n + " day streak</small>" +
+      '<div class="hbtns"><button class="btn" data-open="1">' + (started ? "▶ Continue" : "▶ Open the book") + '</button>' + (nextUndone && it !== nextUndone ? '<a class="btn sec2" href="' + nextUndone.hash + '">Next unfinished: Day ' + nextUndone.id + "</a>" : "") + '<button class="btn sec2" data-act="toc">☰ Contents</button><button class="btn sec2" data-act="fs">⛶ Full screen</button></div></div></div>' +
+      '<h3 class="shelf-t">The 90-Day Course</h3><div class="shelf">' + course.map(function (x, i) { return coverCard(x, i); }).join("") + "</div>" +
+      '<h3 class="shelf-t">Playbook, Labs &amp; Exams</h3><div class="shelf">' + more.map(function (x, i) { return coverCard(x, i + 12); }).join("") + "</div>" +
+      '<h3 class="shelf-t">Tools</h3><div class="tiles">' + tiles.map(function (t) { return '<a class="tile2" href="' + t[2] + '"><span>' + t[0] + "</span>" + t[1] + "</a>"; }).join("") + "</div>" +
+      '<p class="lib-foot">Education only. Not financial advice. All prices in this book are hypothetical or synthetic.</p></div>';
+  }
+  function showLibrary() {
+    var book = $("#book"); $$(".spread,.flipper", book).forEach(function (x) { x.remove(); });
+    var lib = $("#library"); lib.innerHTML = libraryHTML(); lib.scrollTop = 0;
+  }
+  document.addEventListener("click", function (e) {
+    var o = e.target.closest("[data-open]"); if (!o) return;
+    var hb = $("#heroBook");
+    if (hb && !reduce) { document.body.classList.add("opening"); setTimeout(function () { document.body.classList.remove("opening"); go(S.last || "#/day/1"); }, 650); } else go(S.last || "#/day/1");
+  });
+
+  /* ---------------- chrome: toc, reader bars, progress ---------------- */
   function buildTOC() {
-    var toc = $("#toc"), html = '<h4>📖 Contents</h4><div class="tabs" style="padding:0 6px"><a href="#/u/dash">📊 Dashboard</a><a href="#/u/bookmarks">★ Bookmarks</a><a href="#/u/glossary">📖 Glossary</a><a href="#/u/calc">🧮 Calculators</a></div>';
+    var toc = $("#toc"), html = '<h4>📖 Contents</h4><div class="tabs" style="padding:0 6px"><a href="#/">🏠 Library</a><a href="#/u/dash">📊 Dashboard</a><a href="#/u/bookmarks">★ Bookmarks</a><a href="#/u/glossary">📖 Glossary</a><a href="#/u/calc">🧮 Calculators</a></div>';
     groups().forEach(function (g) {
       var done = g.items.filter(function (i) { return S.done[i.key]; }).length, open = cur.it && g.items.indexOf(cur.it) > -1;
       html += '<div class="part' + (open ? " open" : "") + '"><button data-act="part">' + esc(g.name) + "<small>" + done + "/" + g.items.length + "</small></button><ul>" +
@@ -188,24 +255,28 @@
     toc.innerHTML = html;
     var c = $(".part.open a.cur", toc); if (c) c.scrollIntoView({ block: "center" });
   }
+  function minutesLeft() {
+    var w = 0, inter = 0; for (var i = cur.page; i < cur.spreads.length; i++) { var s = cur.spreads[i]; w += words((s.l || "") + (s.r || "") + (s.wide || "")); if (/data-act="opt"|data-act="ts"|<textarea|data-slot="notes"/.test((s.l || "") + (s.r || ""))) inter++; }
+    return Math.max(1, Math.round(w / 170 + inter * 0.35));
+  }
   function updateChrome() {
-    buildTOC(); chips();
+    buildTOC(); chips(); applySettings();
     $("#pbar").style.width = (pct() / 90 * 100) + "%";
-    var ctrl = $("#ctrl"), eL = $("#edgeL"), eR = $("#edgeR");
+    var eL = $("#edgeL"), eR = $("#edgeR"), sc = $("#scrub");
     if (cur.kind === "item") {
-      var n = cur.spreads.length, first = cur.it.idx === 0 && cur.page === 0, last = cur.it.idx === SEQ.length - 1 && cur.page === n - 1, seen = S.seen[cur.it.key] || [];
-      ctrl.hidden = false;
-      $("#prev").disabled = first; $("#next").disabled = last; eL.hidden = first; eR.hidden = last;
-      $("#prev").querySelector(".t").textContent = cur.page === 0 ? "Previous lesson" : "Previous page";
-      $("#next").querySelector(".t").textContent = cur.page === n - 1 ? "Next lesson" : "Next page";
-      var s = ""; for (var i = 0; i < n; i++) s += '<button class="' + (i === cur.page ? "on" : seen.indexOf(i) > -1 ? "seen" : "") + '" data-act="seg" data-p="' + i + '" aria-label="Go to page ' + (i + 1) + '" title="' + esc(cur.spreads[i].t || "") + '"></button>';
-      $("#segs").innerHTML = n > 1 ? s : "";
-      $("#pgno").textContent = "Page " + (cur.page + 1) + " / " + n;
-    } else {
-      ctrl.hidden = cur.kind === "cover"; eL.hidden = true; eR.hidden = cur.kind !== "util"; $("#segs").innerHTML = ""; $("#pgno").textContent = "";
-      $("#prev").disabled = false; $("#next").disabled = false; $("#prev").querySelector(".t").textContent = "Back"; $("#next").querySelector(".t").textContent = "Continue reading";
-      eR.hidden = true;
+      var n = cur.spreads.length, first = cur.it.idx === 0 && cur.page === 0, last = cur.it.idx === SEQ.length - 1 && cur.page === n - 1;
+      eL.hidden = first || cur.spreads[cur.page].wide != null; eR.hidden = last || cur.spreads[cur.page].wide != null;
+      sc.max = n; sc.value = cur.page + 1; sc.disabled = n < 2;
+      sc.style.setProperty("--pct", n > 1 ? ((cur.page) / (n - 1) * 100) + "%" : "100%");
+      $("#fLabel").textContent = (cur.it.type === "day" ? "Day " + cur.it.id + " of 90 · " : "") + "Page " + (cur.page + 1) + " of " + n + " · " + minutesLeft() + " min left";
+      $("#rTitle").innerHTML = "<b>" + esc(cur.it.title) + "</b><small>" + esc(cur.it.part) + "</small>";
+      var bm = $("#rBm"); bm.textContent = S.bm[cur.it.key] ? "★" : "☆"; bm.classList.toggle("on", !!S.bm[cur.it.key]); bm.disabled = cur.it.type === "tool";
+      $("#prevL").disabled = cur.it.idx === 0; $("#nextL").disabled = cur.it.idx === SEQ.length - 1;
+    } else if (cur.kind === "util") {
+      eL.hidden = true; eR.hidden = true; sc.max = 1; sc.value = 1; sc.disabled = true; $("#fLabel").textContent = "";
+      $("#rTitle").innerHTML = "<b>" + ({ dash: "Dashboard", bookmarks: "My Bookmarks", glossary: "Glossary", calc: "Calculators", search: "Search" }[cur.name] || "") + "</b>"; $("#rBm").disabled = true; $("#prevL").disabled = true; $("#nextL").disabled = true;
     }
+    if (document.body.classList.contains("reading")) { if (pinned()) showChrome(true); }
     document.title = (cur.it ? cur.it.title + " · " : "") + "Swing Trading: From Zero to Confident";
   }
 
@@ -229,8 +300,7 @@
   function renderComplete(el, key) {
     var done = !!S.done[key], it = BYKEY[key], nx = it && SEQ[it.idx + 1];
     el.innerHTML = (done ? '<span class="stamp">✓ COMPLETED</span> ' : "") + '<button class="btn ' + (done ? "sec2" : "done") + '" data-act="complete">' + (done ? "↩ Mark as incomplete" : "✓ Mark as complete (+50 XP)") + "</button>" +
-      (nx ? '<a class="btn" href="' + nx.hash + '">Next: ' + esc(nx.short) + " →</a>" : "") + '<a class="btn sec2" href="#" data-act="idx">☰ Index</a>';
-    $('[data-act="idx"]', el).onclick = function (e) { e.preventDefault(); openTOC(true); };
+      (nx ? '<a class="btn" href="' + nx.hash + '">Next: ' + esc(nx.short) + " →</a>" : "") + '<button class="btn sec2" data-act="toc">☰ Contents</button>';
   }
   var GL = null;
   function linkGlossary(pg) {
@@ -264,6 +334,7 @@
   function openTOC(on) {
     var t = $("#toc"), open = on == null ? !t.classList.contains("open") : on;
     t.classList.toggle("open", open); $("#scrim").classList.toggle("on", open);
+    if (open) { $("#aaPop").hidden = true; clearTimeout(chromeT); } else if (document.body.classList.contains("reading")) showChrome();
   }
   document.addEventListener("click", function (ev) {
     var b = ev.target.closest("[data-act]");
@@ -288,7 +359,7 @@
           var sc = 0; Object.keys(qp).forEach(function (k) { sc += qp[k]; });
           S.quiz[qk] = { s: sc, t: tot, ts: Date.now() }; save();
           $$('.score[data-qk="' + qk + '"]').forEach(function (el) { showScore(el, sc, tot, true); });
-          if (sc === tot) { confetti(); addXP(25, "perfect|" + qk); } else addXP(5, "quizdone|" + qk);
+          if (sc === tot) { confetti(); addXP(25, "perfect|" + qk); toast("Perfect quiz! +25 XP"); } else { addXP(5, "quizdone|" + qk); toast("Quiz complete: " + sc + "/" + tot); }
         }
       }
     } else if (act === "retry") {
@@ -302,17 +373,20 @@
       var ch = sp && $$(".cbox", sp).filter(function (x) { return x.querySelector('[data-act="ann"]'); })[0]; if (ch) ch.classList.toggle("noann", r2.hidden);
     }
     else if (act === "ts") tsAnswer(b.closest(".tsx"), b.dataset.pick);
-    else if (act === "bm") { var key = b.closest("[data-key]").dataset.key; if (S.bm[key]) delete S.bm[key]; else S.bm[key] = Date.now(); save(); b.classList.toggle("on", !!S.bm[key]); buildTOC(); }
+    else if (act === "bm") { var key = b.closest("[data-key]").dataset.key; toggleBookmark(key); b.classList.toggle("on", !!S.bm[key]); }
     else if (act === "complete") {
       var k2 = b.closest("[data-key]").dataset.key;
-      if (S.done[k2]) delete S.done[k2]; else { S.done[k2] = Date.now(); confetti(); var rr = b.getBoundingClientRect(); addXP(50, "done|" + k2, rr.left + 40, rr.top); }
+      if (S.done[k2]) delete S.done[k2]; else { S.done[k2] = Date.now(); confetti(); var rr = b.getBoundingClientRect(); addXP(50, "done|" + k2, rr.left + 40, rr.top); toast("Lesson complete! 🎉"); }
       save(); renderComplete(b.parentNode, k2); updateChrome();
     }
     else if (act === "part") b.parentNode.classList.toggle("open");
-    else if (act === "seg") go(hashFor(cur.it, +b.dataset.p));
+    else if (act === "toc") openTOC(true);
+    else if (act === "fs") toggleFS();
+    else if (act === "btrun") { var bs = btState(); bs.strat = +b.dataset.s; save(); go("#/tool/backtest"); }
     else if (act === "print") window.print();
     else if (act === "jtab") { journalTab = b.dataset.t; refreshTool(); }
   });
+  function toggleBookmark(key) { if (S.bm[key]) delete S.bm[key]; else S.bm[key] = Date.now(); save(); buildTOC(); updateChrome(); toast(S.bm[key] ? "Bookmarked ★" : "Bookmark removed"); }
   document.addEventListener("input", function (ev) {
     var w = ev.target.closest(".widget[data-w]"); if (w) R.calcWidget(w);
     var ta = ev.target.closest("textarea.note"); if (ta) { S.notes[ta.closest("[data-key]").dataset.key] = ta.value; save(); }
@@ -323,20 +397,50 @@
   document.addEventListener("change", function (ev) { if (ev.target.closest("[data-builder]")) builderUpdate(); if (ev.target.id === "jStrat") { jFilter = ev.target.value; refreshTool(); } });
   document.addEventListener("keydown", function (e) {
     var tag = (e.target.tagName || "").toLowerCase(); if (tag === "input" || tag === "textarea" || tag === "select") return;
-    if (e.key === "ArrowRight") step(1); else if (e.key === "ArrowLeft") step(-1); else if (e.key === "Escape") openTOC(false);
+    if (e.key === "ArrowRight" || e.key === "PageDown") step(1); else if (e.key === "ArrowLeft" || e.key === "PageUp") step(-1);
+    else if (e.key === "f" || e.key === "F") toggleFS();
+    else if (e.key === "Escape") { openTOC(false); $("#aaPop").hidden = true; }
+    else if (e.key === "m" || e.key === "M") toggleChrome();
+    else if (e.key === "b" || e.key === "B") { if (cur.kind === "item" && cur.it.type !== "tool") toggleBookmark(cur.it.key); }
   });
-  var tx = null, bookEl = $("#book");
-  bookEl.addEventListener("touchstart", function (e) { tx = e.touches[0].clientX; }, { passive: true });
-  bookEl.addEventListener("touchend", function (e) { if (tx == null) return; var dx = e.changedTouches[0].clientX - tx; tx = null; if (Math.abs(dx) > 80 && cur.kind === "item") step(dx < 0 ? 1 : -1); });
-  $("#next").onclick = function () { step(1); }; $("#prev").onclick = function () { step(-1); };
+  /* touch swipe + tap zones (Apple Books / Kindle behaviour): edges turn pages, centre shows the menu */
+  var tx = null, ty = null, bookEl = $("#book");
+  bookEl.addEventListener("touchstart", function (e) { tx = e.touches[0].clientX; ty = e.touches[0].clientY; }, { passive: true });
+  bookEl.addEventListener("touchend", function (e) { if (tx == null) return; var dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty; tx = null; if (Math.abs(dx) > 80 && Math.abs(dx) > Math.abs(dy) * 1.5 && cur.kind === "item") step(dx < 0 ? 1 : -1); });
+  bookEl.addEventListener("click", function (e) {
+    if (cur.kind !== "item" || cur.spreads[cur.page].wide != null) return;
+    if (e.target.closest("button,a,input,textarea,select,label,summary,.opt,.mcq,.cbox,.widget,.reveal-box,.gl,.ts-act,.tbl,.list,.score,.complete,.ribbon,.edge,.tsx,.flipper")) return;
+    var r = bookEl.getBoundingClientRect(), x = (e.clientX - r.left) / r.width;
+    if (x < 0.1) step(-1); else if (x > 0.9) step(1); else toggleChrome();
+  });
+  document.addEventListener("mousemove", function (e) {
+    if (!document.body.classList.contains("reading")) return;
+    if (e.clientY < 70 || e.clientY > window.innerHeight - 90) showChrome();
+  });
+  document.addEventListener("fullscreenchange", function () { document.body.classList.toggle("is-fs", inFS()); if (inFS()) { document.body.classList.remove("chrome"); toast("Full screen · move the mouse to the top or bottom for the menu · Esc to exit"); } });
+  document.addEventListener("webkitfullscreenchange", function () { document.body.classList.toggle("is-fs", inFS()); });
   $("#edgeL").onclick = function () { step(-1); }; $("#edgeR").onclick = function () { step(1); };
-  $("#idxBtn").onclick = function () { openTOC(); }; $("#scrim").onclick = function () { openTOC(false); };
-  $("#toIndex").onclick = function () { openTOC(true); };
-  $("#themeBtn").onclick = function () { S.theme = S.theme === "dark" ? "light" : "dark"; applyTheme(); save(); };
-  function applyTheme() { document.documentElement.setAttribute("data-theme", S.theme); $("#themeBtn").textContent = S.theme === "dark" ? "☀️" : "🌙"; }
+  $("#idxBtn").onclick = function () { openTOC(); }; $("#rToc").onclick = function () { openTOC(); }; $("#scrim").onclick = function () { openTOC(false); };
+  $("#rBack").onclick = function () { go("#/"); };
+  $("#prevL").onclick = function () { stepLesson(-1); }; $("#nextL").onclick = function () { stepLesson(1); };
+  $("#rBm").onclick = function () { if (cur.kind === "item" && cur.it.type !== "tool") toggleBookmark(cur.it.key); };
+  $("#rFs").onclick = toggleFS; $("#fsBtn0").onclick = toggleFS; $("#fsBtn2").onclick = function () { $("#aaPop").hidden = true; toggleFS(); };
+  $("#rAa").onclick = function (e) { e.stopPropagation(); var p = $("#aaPop"); p.hidden = !p.hidden; if (!p.hidden) showChrome(true); };
+  document.addEventListener("click", function (e) { var p = $("#aaPop"); if (!p.hidden && !e.target.closest("#aaPop,#rAa")) { p.hidden = true; showChrome(); } });
+  $("#rSearch").onclick = function () { var b = $("#rbar"); b.classList.toggle("searching"); if (b.classList.contains("searching")) { $("#rq").focus(); showChrome(true); } else showChrome(); };
+  $("#rq").addEventListener("keydown", function (e) { if (e.key === "Enter" && this.value.trim()) { go("#/u/search/" + encodeURIComponent(this.value.trim())); $("#rbar").classList.remove("searching"); } });
+  var scrub = $("#scrub");
+  scrub.addEventListener("input", function () { var n = +scrub.max; $("#fLabel").textContent = "Go to page " + scrub.value + " of " + n; scrub.style.setProperty("--pct", n > 1 ? ((scrub.value - 1) / (n - 1) * 100) + "%" : "100%"); });
+  scrub.addEventListener("change", function () { if (cur.kind === "item") go(hashFor(cur.it, +scrub.value - 1)); });
+  $("#fsRange").addEventListener("input", function () { S.set.fs = +this.value; save(); applySettings(); });
+  $("#fsDown").onclick = function () { S.set.fs = Math.max(0.85, Math.round((S.set.fs - 0.1) * 100) / 100); save(); applySettings(); };
+  $("#fsUp").onclick = function () { S.set.fs = Math.min(2, Math.round((S.set.fs + 0.1) * 100) / 100); save(); applySettings(); };
+  $("#themeRow").addEventListener("click", function (e) { var b = e.target.closest("[data-t]"); if (b) { S.set.theme = b.dataset.t; save(); applySettings(); } });
+  $$("[data-font]").forEach(function (b) { b.addEventListener("click", function () { S.set.font = b.dataset.font; save(); applySettings(); }); });
+  $("#animBtn").onclick = function () { S.set.anim = !S.set.anim; save(); applySettings(); };
+  $("#themeBtn").onclick = function () { var order = ["paper", "sepia", "gray", "night"]; S.set.theme = order[(order.indexOf(S.set.theme) + 1) % 4]; save(); applySettings(); };
   [["dashBtn", "dash"], ["bmBtn", "bookmarks"], ["glBtn", "glossary"], ["calcBtn", "calc"]].forEach(function (p) { $("#" + p[0]).onclick = function () { go("#/u/" + p[1]); }; });
   $("#q").addEventListener("keydown", function (e) { if (e.key === "Enter" && this.value.trim()) go("#/u/search/" + encodeURIComponent(this.value.trim())); });
-  $("#q").addEventListener("input", function () { var v = this.value.trim(); if (v.length > 2) go("#/u/search/" + encodeURIComponent(v)); });
   window.addEventListener("hashchange", route);
   var wasSingle = single();
   window.addEventListener("resize", function () { if (single() !== wasSingle) { wasSingle = single(); route(); } });
@@ -365,10 +469,10 @@
       "<h2 style='margin-top:18px'>Completion by part</h2>" + parts +
       '<button class="mini" id="resetBtn" style="margin-top:16px">Reset my progress…</button>';
   }
-  document.addEventListener("click", function (e) { if (e.target.id === "resetBtn" && confirm("Delete all saved progress, bookmarks, notes and journal records on this device?")) { S = { done: {}, bm: {}, quiz: {}, notes: {}, tos: {}, lab: {}, journal: [], theme: S.theme, last: "", seen: {}, xp: 0, streak: { last: "", n: 0 }, qp: {}, xpd: {} }; save(); go("#/"); updateChrome(); } });
+  document.addEventListener("click", function (e) { if (e.target.id === "resetBtn" && confirm("Delete all saved progress, bookmarks, notes and journal records on this device?")) { S = { done: {}, bm: {}, quiz: {}, notes: {}, tos: {}, lab: {}, journal: [], last: "", seen: {}, xp: 0, streak: { last: "", n: 0 }, qp: {}, xpd: {}, set: S.set, hint: 1 }; save(); go("#/"); updateChrome(); } });
   function bmHTML() {
     var ks = Object.keys(S.bm).sort(function (a, b) { return S.bm[b] - S.bm[a]; }), its = ks.map(function (k) { return BYKEY[k]; }).filter(Boolean);
-    return '<div class="eyebrow">Saved</div><h1>My Bookmarks</h1>' + (its.length ? '<div class="list">' + its.map(function (i) { return rowLink(i, esc(i.part)); }).join("") + "</div>" : '<div class="callout b"><b>No bookmarks yet</b>Click the red ribbon at the top of any right-hand page to save it here.</div>');
+    return '<div class="eyebrow">Saved</div><h1>My Bookmarks</h1>' + (its.length ? '<div class="list">' + its.map(function (i) { return rowLink(i, esc(i.part)); }).join("") + "</div>" : '<div class="callout b"><b>No bookmarks yet</b>Click the ☆ in the top bar (or the red ribbon) while reading to save it here.</div>');
   }
   function glossHTML() {
     return '<div class="eyebrow">Reference</div><h1>Glossary</h1><div class="fld"><input id="glossSearch" placeholder="Search terms…" aria-label="Search glossary" autocomplete="off"></div><div id="glossList">' + glossList("") + "</div>";
@@ -406,12 +510,14 @@
       '<div class="callout a"><b>Syntax can change</b>Platform code below is pseudo-code. Check current TradingView / Chartink documentation before using it.</div><div class="fld"><input id="scrSearch" placeholder="Search screeners…" aria-label="Search screeners" autocomplete="off"></div><div id="scrList">' + scrList("") + "</div></div>";
     if (id === "builder") return '<div data-tool="builder">' + hd("Bonus · Strategy Playbook", "Screener Builder", "Tick the rules you want. See them in plain English and as pseudo-code. No live data — this is for learning.") + builderHTML() + "</div>";
     if (id === "tos") return '<div data-tool="tos">' + hd("Practice Lab", "Take-or-Skip Lab", "Decide using the stated rules. Then check the answer. Some examples are tricky. Some valid trades still lose.") + '<div id="labBody"></div></div>';
+    if (id === "backtest") return '<div data-tool="backtest">' + hd("Practice Lab", "Backtest Simulator", "Pick one of the 10 strategies, choose data, and see the results: trades, win rate, R, expectancy, profit factor, drawdown, in-sample vs out-of-sample. Same rules for every trade.") + btHTML() + "</div>";
     if (id === "journal") return '<div data-tool="journal">' + hd("Practice Lab", "Backtest Journal & Performance Dashboard", "Record historical test trades. Calculate R automatically. Saved on this device only. Export to CSV any time.") + '<div id="jBody"></div></div>';
     return "";
   }
   function toolInit(id, el) {
     if (id === "tos") labInit();
     if (id === "journal") refreshTool();
+    if (id === "backtest") btInit();
     if (id === "builder") builderUpdate();
   }
   function refreshTool() { var el = $("[data-tool=journal] #jBody"); if (el) { el.innerHTML = journalHTML(); journalBind(); } }
@@ -540,9 +646,118 @@
     return out;
   }
 
+
+  /* ---------------- backtest simulator ---------------- */
+  var BTE = window.BookBT, btLast = null, btCSV = { stocks: null, bench: null }, btCache = {};
+  function btState() { S.bt = Object.assign({ strat: 0, src: "synthetic", mode: "regimes", stocks: 20, bars: 800, seed: 7, capital: 1000000, riskPct: 1, targetR: 2, trailATR: 0, maxHold: 25, costPct: 0.1, slipPct: 0.1, split: 70 }, S.bt || {}); return S.bt; }
+  var MODES = { regimes: "Trending & ranging stretches (has patterns built in)", random: "Random walk (no pattern at all)", choppy: "Choppy / mean-reverting (trends fail)" };
+  function btHTML() {
+    var st = btState();
+    function opt(list, cur) { return list.map(function (x) { return "<option value=\"" + x[0] + "\"" + (String(x[0]) === String(cur) ? " selected" : "") + ">" + esc(x[1]) + "</option>"; }).join(""); }
+    function f(id, label, v, step) { return '<div class="fld"><label for="bt_' + id + '">' + label + '</label><input id="bt_' + id + '" type="number" step="' + (step || "any") + '" value="' + v + '"></div>'; }
+    return '<div class="callout a"><b>Read this first</b>This simulator runs the book’s <em>frozen</em> example rules. On <strong>Example / Synthetic Data</strong> the numbers show how backtesting works. They do <strong>not</strong> show that a strategy works in real markets. For real tests, load your own daily CSV history below. Past results never guarantee future profits.</div>' +
+      '<div class="widget"><h4>1 · Choose the strategy</h4><div class="fld"><select id="bt_strat" aria-label="Strategy">' + opt(BTE.STRATS.map(function (s, k) { return [k, (k + 1) + ". " + s.name]; }), st.strat) + '</select></div><div id="btRules"></div></div>' +
+      '<div class="widget"><h4>2 · Choose the data</h4><div class="tabs"><button data-bt-src="synthetic" class="' + (st.src === "synthetic" ? "on" : "") + '">Example / Synthetic Data</button><button data-bt-src="csv" class="' + (st.src === "csv" ? "on" : "") + '">My own CSV history</button></div>' +
+      '<div id="btSyn" ' + (st.src === "synthetic" ? "" : "hidden") + '><div class="grid3"><div class="fld"><label for="bt_mode">Market type</label><select id="bt_mode">' + opt(Object.keys(MODES).map(function (k) { return [k, MODES[k]]; }), st.mode) + '</select></div><div class="fld"><label for="bt_stocks">Stocks</label><select id="bt_stocks">' + opt([[10, "10 stocks"], [20, "20 stocks"], [40, "40 stocks"]], st.stocks) + '</select></div><div class="fld"><label for="bt_bars">History</label><select id="bt_bars">' + opt([[500, "500 days"], [800, "800 days"], [1200, "1,200 days"]], st.bars) + '</select></div></div>' + f("seed", "Random seed (same seed = same data)", st.seed, 1) + '<button class="mini" id="btSeed">🎲 New random data</button><p class="expl">Synthetic stocks are named SYN01, SYN02… Their prices are made up. Try “Random walk”: a pattern-free market should give about zero edge, and costs push it below zero.</p></div>' +
+      '<div id="btCsv" ' + (st.src === "csv" ? "" : "hidden") + '><p class="expl">Upload daily OHLC history (from NSE, your broker or any data vendor). One file per stock, or one file with a <code>symbol</code> column. Needed columns: <code>date, open, high, low, close</code> (and <code>volume</code>). 250+ days per stock is better. Use 5+ stocks and a long period.</p><div class="fld"><label for="btFiles">Stock CSV file(s)</label><input id="btFiles" type="file" multiple accept=".csv,.txt,text/csv"></div><div class="fld"><label for="btBench">Benchmark CSV (optional: NIFTY 50 date, close)</label><input id="btBench" type="file" accept=".csv,.txt,text/csv"></div><p class="expl" id="btCsvInfo"></p></div></div>' +
+      '<div class="widget"><h4>3 · Trading rules (same for every trade)</h4><div class="grid3">' + f("capital", "Capital ₹", st.capital) + f("riskPct", "Risk per trade %", st.riskPct, "0.1") + f("targetR", "Target in R (0 = no target)", st.targetR, "0.5") + f("trailATR", "Trailing stop × ATR (0 = off)", st.trailATR, "0.5") + f("maxHold", "Max holding days", st.maxHold, "1") + f("costPct", "Costs % per side", st.costPct, "0.01") + f("slipPct", "Slippage % per side", st.slipPct, "0.01") + f("split", "In-sample % of history", st.split, "5") + '</div><p class="expl">Entry is the next day’s open. If a day touches both stop and target, the stop is assumed to hit first (conservative). Gaps through the stop exit at the open.</p></div>' +
+      '<div class="complete"><button class="btn" id="btRun">▶ Run backtest</button><button class="btn sec2" id="btAll">⚖️ Compare all 10 strategies</button><button class="btn sec2" id="btJournal">➕ Send these trades to my Journal</button></div><div id="btOut" aria-live="polite"></div>';
+  }
+  function btRead() {
+    var st = btState(), g = function (id) { var e = document.getElementById("bt_" + id); return e ? e.value : ""; };
+    st.strat = +g("strat"); st.mode = g("mode") || st.mode; st.stocks = +g("stocks") || st.stocks; st.bars = +g("bars") || st.bars; st.seed = +g("seed") || 1;
+    ["capital", "riskPct", "targetR", "trailATR", "maxHold", "costPct", "slipPct", "split"].forEach(function (k) { var v = parseFloat(g(k)); if (isFinite(v)) st[k] = v; });
+    st.split = Math.max(30, Math.min(90, st.split)); save(); return st;
+  }
+  function btRules() { var el = $("#btRules"); if (!el) return; var s = BTE.STRATS[+$("#bt_strat").value]; el.innerHTML = '<div class="callout b"><b>Frozen rules for “' + esc(s.name) + '”</b><ul class="pts" style="margin-top:8px">' + s.rules.map(function (x) { return "<li>" + md(x) + "</li>"; }).join("") + "</ul></div>"; }
+  function readFileList(files, cb) {
+    var out = [], n = files.length, done = 0; if (!n) return cb(out);
+    Array.prototype.forEach.call(files, function (fl, i) { var rd = new FileReader(); rd.onload = function () { out[i] = { name: fl.name.replace(/\.[^.]+$/, ""), text: String(rd.result) }; if (++done === n) cb(out); }; rd.onerror = function () { out[i] = { name: fl.name, text: "" }; if (++done === n) cb(out); }; rd.readAsText(fl); });
+  }
+  function btMarket(st, cb) {
+    if (st.src === "synthetic") {
+      var key = [st.mode, st.stocks, st.bars, st.seed].join("|");
+      if (!btCache[key]) btCache = {}, btCache[key] = BTE.genMarket({ stocks: st.stocks, bars: st.bars, mode: st.mode, seed: st.seed });
+      return cb(null, btCache[key], null);
+    }
+    var files = $("#btFiles").files, bf = $("#btBench").files;
+    if (!files.length) return cb("Choose at least one stock CSV file first.");
+    readFileList(files, function (docs) {
+      try {
+        var stocks = []; docs.forEach(function (dc) { stocks = stocks.concat(BTE.parseCSV(dc.text, dc.name).stocks); });
+        if (!stocks.length) throw new Error("No usable stock data found.");
+        var mk = { stocks: stocks };
+        if (bf.length) readFileList(bf, function (bd) { try { cb(null, mk, BTE.parseCSV(bd[0].text, "BENCH").stocks[0]); } catch (e) { cb("Benchmark file: " + e.message); } });
+        else cb(null, mk, null);
+      } catch (e) { cb(e.message); }
+    });
+  }
+  function distBars(rs, note) {
+    var bk = { "≤ −2R": 0, "−2R to −1R": 0, "−1R to 0": 0, "0 to +1R": 0, "+1R to +2R": 0, "+2R to +3R": 0, "> +3R": 0 };
+    rs.forEach(function (x) { bk[x <= -2 ? "≤ −2R" : x <= -1 ? "−2R to −1R" : x <= 0 ? "−1R to 0" : x <= 1 ? "0 to +1R" : x <= 2 ? "+1R to +2R" : x <= 3 ? "+2R to +3R" : "> +3R"]++; });
+    return BC.bars(Object.keys(bk).map(function (k) { return { l: k, v: bk[k], t: bk[k], k: k.indexOf("−") === 0 || k.indexOf("≤") === 0 ? "r" : "g" }; }), { note: note });
+  }
+  function sRow(label, s) { return s.n ? [label, s.n, fmtN(s.winRate * 100, 0) + "%", (s.expectancy >= 0 ? "+" : "") + fmtN(s.expectancy) + "R", s.pf === Infinity ? "∞" : fmtN(s.pf), fmtN(s.maxDD) + "R"] : [label, 0, "–", "–", "–", "–"]; }
+  function btResultHTML(res, market, st) {
+    var syn = !!market.synthetic, tag = syn ? "Example / Synthetic Data" : "Your CSV data", s = R.stats(res.trades), ins = R.stats(res.inSample), oos = R.stats(res.outSample);
+    var nS = market.stocks.length, h = '<h3 class="sh" style="margin-top:16px">Results — ' + esc(res.strat.name) + '</h3><div class="callout ' + (syn ? "a" : "b") + '"><b>' + tag + '</b>' + (syn ? "Market type: " + esc(MODES[market.mode]) + ". " : "") + nS + " stocks · " + res.bars + " days · risk " + res.params.riskPct + "% · target " + (res.params.targetR || "none") + "R · costs " + res.params.costPct + "% + slippage " + res.params.slipPct + "% per side.</div>";
+    if (!s.n) return h + '<div class="callout r"><b>No trades found</b>These exact rules did not fire on this data. Try more stocks, more history, or a different strategy. (Some strategies need 250+ days.)</div>';
+    var tiles = [["Trades", s.n], ["Winners / losers", s.wins + " / " + s.losses], ["Win rate", fmtN(s.winRate * 100, 1) + "%"], ["Avg winner", "+" + fmtN(s.avgWin) + "R"], ["Avg loser", "−" + fmtN(s.avgLoss) + "R"], ["Expectancy", (s.expectancy >= 0 ? "+" : "") + fmtN(s.expectancy) + "R"], ["Profit factor", s.pf === Infinity ? "∞" : fmtN(s.pf)], ["Max drawdown", fmtN(s.maxDD) + "R"], ["Longest losing streak", s.streak], ["Avg holding days", fmtN(s.avgDays, 1)], ["Net P&L after costs", "₹" + Math.round(s.net).toLocaleString("en-IN")], ["Total R", (s.totalR >= 0 ? "+" : "") + fmtN(s.totalR, 1) + "R"]];
+    h += '<div class="dash">' + tiles.map(function (t) { return '<div class="tile"><b style="font-size:1.2rem">' + t[1] + "</b><small>" + t[0] + "</small></div>"; }).join("") + "</div>";
+    var notes = [];
+    if (s.n < 30) notes.push("Only " + s.n + " trades. Too few to learn anything. Use it only to check your rules and journal work.");
+    else if (s.n < 100) notes.push(s.n + " trades is a starter sample. Aim for 100+ across different market conditions.");
+    else notes.push(s.n + " trades is a useful learning sample, but still not proof.");
+    if (syn && st.mode === "random") notes.push("This market is a pure random walk. Any profit here is luck, and costs make real edge impossible. Compare with “Trending & ranging”.");
+    if (syn && st.mode === "regimes") notes.push("This synthetic market has trends built into it, so trend rules can look good here. Real markets may not behave this way.");
+    if (s.streak >= 6) notes.push("Longest losing streak: " + s.streak + " in a row. Could you keep following the rules through that?");
+    if (oos.n >= 15 && ins.n >= 15 && (oos.expectancy <= 0 && ins.expectancy > 0 || oos.expectancy < ins.expectancy - 0.15)) notes.push("Out-of-sample is weaker than in-sample. That is a warning sign of luck or over-fitting. Do not tweak the rules to fix it — create a new version and test again.");
+    h += '<div class="callout b"><b>How to read this</b><ul class="pts" style="margin-top:6px">' + notes.map(function (x) { return "<li>" + md(x) + "</li>"; }).join("") + "</ul></div>";
+    h += '<h3 class="sh" style="margin-top:14px">In-sample vs out-of-sample (rules were never changed)</h3>' + R.visual({ table: { head: ["Period", "Trades", "Win rate", "Expectancy", "Profit factor", "Max drawdown"], rows: [sRow("In-sample (first " + res.params.split + "%, days 1–" + res.cut + ")", ins), sRow("Out-of-sample (last " + (100 - res.params.split) + "%)", oos), sRow("All", s)] }, cap: "“Do not prepare for the exam after seeing the answer sheet.”" });
+    h += '<h3 class="sh" style="margin-top:14px">Equity curve in R and win/loss sequence</h3>' + BC.equity(s.rs);
+    h += '<h3 class="sh" style="margin-top:14px">R-multiple distribution (number of trades)</h3>' + distBars(s.rs, tag);
+    var regs = ["Bullish", "Sideways", "Bearish"].map(function (rg) { var s2 = R.stats(res.trades.filter(function (t) { return t.reg === rg; })); return s2.n ? { l: rg + " market (" + s2.n + " trades)", v: s2.expectancy, t: (s2.expectancy >= 0 ? "+" : "") + fmtN(s2.expectancy) + "R", k: s2.expectancy >= 0 ? "g" : "r" } : null; }).filter(Boolean);
+    if (regs.length) h += '<h3 class="sh" style="margin-top:14px">Expectancy by market regime (benchmark trend at entry)</h3>' + BC.bars(regs, { note: tag });
+    h += '<h3 class="sh" style="margin-top:14px">First ' + Math.min(60, res.trades.length) + " trades</h3>" + '<div style="overflow:auto;max-height:340px"><table class="jtable"><thead><tr><th>#</th><th>Stock</th><th>Date</th><th>Entry</th><th>Stop</th><th>Exit</th><th>Qty</th><th>Days</th><th>Regime</th><th>R</th><th>Net ₹</th></tr></thead><tbody>' + res.trades.slice(0, 60).map(function (t, i) { var c = R.tradeCalc(t); return "<tr><td>" + (i + 1) + "</td><td>" + esc(t.sym) + "</td><td>" + esc(t.date) + "</td><td>" + fmtN(t.entry) + "</td><td>" + fmtN(t.stop) + "</td><td>" + fmtN(t.exit) + "</td><td>" + t.qty + "</td><td>" + t.days + "</td><td>" + t.reg + '</td><td class="' + (c.R > 0 ? "w-pos" : "w-neg") + '">' + fmtN(c.R) + "R</td><td>" + Math.round(c.net).toLocaleString("en-IN") + "</td></tr>"; }).join("") + "</tbody></table></div>";
+    h += '<div class="callout a"><b>Remember</b>Good historical results do not guarantee future profits. Check costs, slippage, gaps and drawdown. Run an out-of-sample test. Paper trade before any real money.</div>';
+    return h;
+  }
+  function btAllHTML(all, market) {
+    var syn = !!market.synthetic, rows = all.map(function (r) { var s = R.stats(r.trades), o = R.stats(r.outSample); return s.n ? [r.strat.name, s.n, fmtN(s.winRate * 100, 0) + "%", "+" + fmtN(s.avgWin), "−" + fmtN(s.avgLoss), (s.expectancy >= 0 ? "+" : "") + fmtN(s.expectancy) + "R", s.pf === Infinity ? "∞" : fmtN(s.pf), fmtN(s.maxDD) + "R", s.streak, o.n ? (o.expectancy >= 0 ? "+" : "") + fmtN(o.expectancy) + "R" : "–"] : [r.strat.name, 0, "–", "–", "–", "–", "–", "–", "–", "–"]; });
+    return '<h3 class="sh" style="margin-top:16px">All 10 strategies on the same data' + (syn ? " — Example / Synthetic Data" : "") + "</h3>" + R.visual({ table: { head: ["Strategy", "Trades", "Win rate", "Avg win R", "Avg loss R", "Expectancy", "Profit factor", "Max drawdown", "Losing streak", "Out-of-sample expectancy"], rows: rows } }) +
+      '<div class="callout a"><b>Do not pick the strategy with the highest number</b>Compare drawdown, losing streaks, number of trades, holding time and how much each result depends on the market. Choosing the winner on one data set is over-fitting. Test on unseen data. ' + (syn ? "These are synthetic results, so they only show how comparison works." : "") + '</div><p class="expl">Select a strategy above and press “Run backtest” to see its full results.</p>';
+  }
+  function btInit() {
+    var st = btState(), out = $("#btOut");
+    btRules();
+    $("#bt_strat").onchange = function () { btRules(); st.strat = +this.value; save(); };
+    $$("[data-bt-src]").forEach(function (b) { b.onclick = function () { st.src = b.dataset.btSrc; save(); $$("[data-bt-src]").forEach(function (x) { x.classList.toggle("on", x === b); }); $("#btSyn").hidden = st.src !== "synthetic"; $("#btCsv").hidden = st.src !== "csv"; }; });
+    $("#btSeed").onclick = function () { $("#bt_seed").value = Math.floor(Math.random() * 9000) + 1; };
+    function run(all) {
+      var s = btRead(); out.innerHTML = '<p class="expl">Running…</p>';
+      btMarket(s, function (err, mk, bench) {
+        if (err) { out.innerHTML = '<div class="callout r"><b>Cannot run</b>' + esc(err) + "</div>"; return; }
+        setTimeout(function () {
+          try {
+            var P = { capital: s.capital, riskPct: s.riskPct, targetR: s.targetR, trailATR: s.trailATR, maxHold: s.maxHold, costPct: s.costPct, slipPct: s.slipPct, split: s.split };
+            if (all) { var rs = BTE.runAll(mk, P, bench); btLast = { res: rs[s.strat], market: mk }; out.innerHTML = btAllHTML(rs, mk); }
+            else { var r = BTE.run(mk, s.strat, P, bench); btLast = { res: r, market: mk }; out.innerHTML = btResultHTML(r, mk, s); }
+            linkGlossary(out); out.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+          } catch (e) { out.innerHTML = '<div class="callout r"><b>Something went wrong</b>' + esc(e.message) + "</div>"; }
+        }, 30);
+      });
+    }
+    $("#btRun").onclick = function () { run(false); }; $("#btAll").onclick = function () { run(true); };
+    $("#btJournal").onclick = function () {
+      if (!btLast || !btLast.res.trades.length) { toast("Run a backtest with trades first."); return; }
+      var syn = !!btLast.market.synthetic, add = btLast.res.trades.slice(0, 300).map(function (t, i) { return { id: "bt" + Date.now() + "_" + i, demo: syn, strat: btLast.res.strat.name, date: t.date, sym: t.sym, reg: t.reg, entry: +fmtN(t.entry), stop: +fmtN(t.stop), exit: +fmtN(t.exit), qty: t.qty, costs: Math.round(t.costs), days: t.days, viol: "No", notes: syn ? "Example / Synthetic Data (simulator)" : "Backtest simulator" }; });
+      S.journal = S.journal.concat(add); save(); toast(add.length + " trades added to your Journal" + (syn ? " (marked as synthetic)" : "") + ".");
+    };
+  }
+
   /* ---------------- init ---------------- */
-  buildSeq(); applyTheme();
+  buildSeq(); buildThemeRow(); applySettings();
   if (!location.hash && S.last) { /* stay on cover; Continue button resumes */ }
   route();
-  window.__book = { SEQ: SEQ, S: function () { return S; }, test: { utilHTML: utilHTML, toolHTML: toolHTML, journalHTML: journalHTML, setTab: function (t) { journalTab = t; }, pagesOf: spreadsOf, groups: groups, coverHTML: coverHTML, scrList: scrList, demo: demoTrades, setJournal: function (j) { S.journal = j; }, builderUpdate: builderUpdate } };
+  window.__book = { SEQ: SEQ, S: function () { return S; }, test: { utilHTML: utilHTML, toolHTML: toolHTML, journalHTML: journalHTML, setTab: function (t) { journalTab = t; }, pagesOf: spreadsOf, groups: groups, coverHTML: libraryHTML, scrList: scrList, demo: demoTrades, setJournal: function (j) { S.journal = j; }, builderUpdate: builderUpdate, btResultHTML: btResultHTML, btAllHTML: btAllHTML, btState: btState } };
 })();

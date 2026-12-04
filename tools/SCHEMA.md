@@ -83,3 +83,23 @@ Each page ≈ 150–400 words max; ≥ 2 pages; mix visuals/ask/reveal blocks. P
 ## Validate before you finish
 `node tools/validate.js js/data/<your-file>.js` → must print `OK — no errors`. Fix every ERROR and heed WARNINGS. Also render‑check charts: `node tools/test-charts.js`. See `tools/example-day.js` for a fully valid Day.
 Every file must begin with the `window.BOOK = window.BOOK || {…}` line and only add entries (never overwrite other keys).
+
+
+## DEEP explanation (`BOOK.deep[N]`) — the longer, richer lesson body
+Learners said the explanation was too thin. Every day also gets a DEEP explanation in its own file (`js/data/deep-01-05.js` …). Read the day's existing object first (in `js/data/days-*.js`) so your text matches its charts, terms and numbers. Do NOT edit the day files.
+```js
+window.BOOK = window.BOOK || { days:{}, checkpoints:{}, chapters:[], screeners:[], takeskip:[] };
+BOOK.deep = BOOK.deep || {};
+BOOK.deep[12] = {
+  sections:[                                    // 3–5 sections; each becomes one spread: text left, visual right
+    { h:"Short heading (a question or idea)",
+      p:["2–4 short paragraphs, each ≤ 60 words, basic English, 12-word sentences.", "…"],   // ≥ 330 words in total across the day
+      tipT:"Think of it like this",              // optional title for the analogy box
+      tip:"One everyday Indian analogy (cricket, chai stall, kirana shop, auto fare, monsoon, wedding budget…) that makes the idea stick.",
+      v:{chart:"uptrend-hh-hl"} }                // REQUIRED visual that shows the section's idea (chart / flow / table / cards / trade / steps / bars)
+  ],
+  mistakes:["3–5 common beginner mistakes, each with its fix: 'Mistake … → Fix …'"],
+  recap:["4–6 one-line takeaways"]
+};
+```
+How to write it: walk the learner step by step (what it is → how to see it on a chart → how to use it → what can go wrong → how it connects to the next lesson). Explain WHY, not just WHAT. Use small worked ₹ examples with correct arithmetic (hypothetical ABC/XYZ Ltd.). Use different visuals in each section (don't repeat the same chart as the lesson's `see`/`ex1`). Never promise results; mention costs, gaps and losses honestly. Validate: `node tools/validate.js js/data/deep-01-05.js`.

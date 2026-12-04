@@ -88,6 +88,21 @@ function checkCheckpoint(w, c) {
   if (!Array.isArray(c.identify) || c.identify.length !== 3) E("identify needs exactly 3 chart questions"); else c.identify.forEach((q, i) => { checkVisual(q.v, "identify[" + i + "].v"); checkMcq(q, "identify[" + i + "]"); });
   if (!c.takeskip) E("takeskip missing"); else checkTakeSkip(c.takeskip, "takeskip");
 }
+function checkDeep(n, x) {
+  cur = "Deep " + n;
+  if (!x) return E("missing");
+  if (!Array.isArray(x.sections) || x.sections.length < 3 || x.sections.length > 5) E("sections needs 3-5 items");
+  else x.sections.forEach((s, i) => {
+    str(s.h, "sections[" + i + "].h");
+    if (!Array.isArray(s.p) || s.p.length < 2 || s.p.length > 4) E("sections[" + i + "].p needs 2-4 paragraphs"); else s.p.forEach((p, j) => { str(p, "sections[" + i + "].p[" + j + "]", 40); if (wordCount(p) > 75) W("sections[" + i + "].p[" + j + "] is long (" + wordCount(p) + " words)"); });
+    checkVisual(s.v, "sections[" + i + "].v");
+    if (s.tip != null) str(s.tip, "sections[" + i + "].tip", 20);
+  });
+  if (!Array.isArray(x.mistakes) || x.mistakes.length < 3 || x.mistakes.length > 5) E("mistakes needs 3-5 strings"); else x.mistakes.forEach((m, i) => str(m, "mistakes[" + i + "]", 15));
+  if (!Array.isArray(x.recap) || x.recap.length < 4 || x.recap.length > 6) E("recap needs 4-6 strings"); else x.recap.forEach((m, i) => str(m, "recap[" + i + "]", 10));
+  const tw = (x.sections || []).reduce((a, s) => a + (s.p || []).join(" ").split(/\s+/).length, 0);
+  if (tw < 330) E("deep explanation too short: " + tw + " words in section paragraphs (need 330+)");
+}
 const BLOCKS = ["p", "h", "list", "steps", "v", "ask", "reveal", "takeskip", "callout", "checklist", "widget", "quiz", "code", "link", "kv"];
 function checkBlock(b, where) {
   const ks = Object.keys(b).filter(k => BLOCKS.includes(k));
@@ -139,10 +154,11 @@ files.forEach(f => {
   const B = sandbox.window.BOOK; if (!B) { cur = f; return E("file did not create window.BOOK"); }
   Object.keys(B.days || {}).sort((a, b) => a - b).forEach(n => checkDay(+n, B.days[n]));
   Object.keys(B.checkpoints || {}).sort((a, b) => a - b).forEach(w => checkCheckpoint(+w, B.checkpoints[w]));
+  Object.keys(B.deep || {}).sort((a, b) => a - b).forEach(n => checkDeep(+n, B.deep[n]));
   (B.chapters || []).forEach(checkChapter);
   (B.screeners || []).forEach(checkScreener);
   (B.takeskip || []).forEach(checkTS);
-  console.log(path.basename(f) + ": days=" + Object.keys(B.days || {}).length + " checkpoints=" + Object.keys(B.checkpoints || {}).length + " chapters=" + (B.chapters || []).length + " screeners=" + (B.screeners || []).length + " takeskip=" + (B.takeskip || []).length);
+  console.log(path.basename(f) + ": deep=" + Object.keys(B.deep || {}).length + " days=" + Object.keys(B.days || {}).length + " checkpoints=" + Object.keys(B.checkpoints || {}).length + " chapters=" + (B.chapters || []).length + " screeners=" + (B.screeners || []).length + " takeskip=" + (B.takeskip || []).length);
 });
 warns.slice(0, 40).forEach(w => console.log("WARN  " + w));
 errs.slice(0, 80).forEach(e => console.log("ERROR " + e));

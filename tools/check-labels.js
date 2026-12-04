@@ -7,8 +7,8 @@ BC.ids().forEach(id => {
   while ((m = re.exec(svg))) {
     const a = m[1], t = m[2].replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
     const x = +/ x="([-\d.]+)"/.exec(a)[1], y = +/ y="([-\d.]+)"/.exec(a)[1], anc = (/text-anchor="(\w+)"/.exec(a) || [0, "start"])[1];
-    const w = t.length * 6.2; const x0 = anc === "middle" ? x - w / 2 : anc === "end" ? x - w : x;
-    boxes.push({ t, x0, x1: x0 + w, y0: y - 10, y1: y + 2 });
+    const w = t.length * 7.9; const x0 = anc === "middle" ? x - w / 2 : anc === "end" ? x - w : x;
+    boxes.push({ t, x0, x1: x0 + w, y0: y - 14, y1: y + 3 });
   }
   const hits = [];
   for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
